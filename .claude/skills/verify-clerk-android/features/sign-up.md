@@ -11,7 +11,7 @@ A new user enters a test email or a test phone number, gives what the instance s
 ## How to get to it (user POV)
 
 - Open AuthView in sign-up mode, type an email, tap Continue, type a password, tap Continue, then type the code.
-- AuthView in `signInOrUp` mode, which a launch with no `authMode` gets, also signs up an address that no user has. Its sign-in fails with `form_identifier_not_found`, so AuthView signs up with the address instead and shows the same password screen (`AuthStartViewModel.kt`, `signIn` with `withSignUp = true`). No committed spec launches in that mode.
+- AuthView in `signInOrUp` mode, which a launch with no `authMode` gets, also signs up an address that no user has. Its sign-in fails with `form_identifier_not_found`, so AuthView signs up with the address instead and shows the same password screen (`AuthStartViewModel.kt`, `signIn` with `withSignUp = true`). `auth-start` and `sign-in-phone-code/complete` launch in that mode, but none types an address that no user has, so no committed spec drives this sign-up.
 - For a phone sign-up, tap `Use phone number` on the start screen, type the number, and tap Continue. Type an email, tap Continue, type a password, tap Continue, then type the emailed code and the SMS code.
 
 ## Driving it with verify
