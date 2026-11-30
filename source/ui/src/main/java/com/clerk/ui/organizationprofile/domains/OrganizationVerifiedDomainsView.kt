@@ -22,6 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -554,7 +555,12 @@ private fun EnrollmentModeOptionRow(
       verticalAlignment = Alignment.Top,
       horizontalArrangement = Arrangement.spacedBy(dp8),
     ) {
-      RadioButton(selected = selected, enabled = enabled, onClick = null)
+      RadioButton(
+        selected = selected,
+        enabled = enabled,
+        onClick = null,
+        modifier = Modifier.minimumInteractiveComponentSize(),
+      )
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp4)) {
         Text(
           text = mode.title(),

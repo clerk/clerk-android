@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -285,7 +286,11 @@ internal fun AddMfaSmsRow(
         style = ClerkMaterialTheme.typography.bodyMedium,
       )
       Spacer(modifier = Modifier.weight(1f))
-      RadioButton(selected = selected, onClick = null)
+      RadioButton(
+        selected = selected,
+        onClick = null,
+        modifier = Modifier.minimumInteractiveComponentSize(),
+      )
     }
   }
 }
