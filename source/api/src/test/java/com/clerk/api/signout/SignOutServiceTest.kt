@@ -6,6 +6,7 @@ import com.clerk.api.network.ClerkApi
 import com.clerk.api.network.api.ClientApi
 import com.clerk.api.network.api.SessionApi
 import com.clerk.api.network.middleware.ManualClientSyncRequest
+import com.clerk.api.network.middleware.incoming.ClientSyncingMiddleware
 import com.clerk.api.network.model.client.Client
 import com.clerk.api.network.model.environment.DisplayConfig
 import com.clerk.api.network.model.environment.Environment
@@ -49,6 +50,13 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.yield
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -119,6 +127,7 @@ class SignOutServiceTest {
     SessionTokenFetcher.shared.reset()
     SessionTokenFetcher.shared.clearSignedOutSessions()
     Clerk.environment = null
+    Clerk.stateStore.reset()
   }
 
   private fun setupActiveSession() {
@@ -159,6 +168,70 @@ class SignOutServiceTest {
     assertNull("User should be cleared", Clerk.user)
     assertFalse("isSignedIn should be false", Clerk.isSignedIn)
   }
+
+  @Test
+  fun `a response sent before the sign-out does not restore the session when it lands afterwards`() =
+    runTest {
+      val signedInClient = clientWithSession(clientId = "client_a", sessionId = "sess_a")
+      Clerk.updateClient(signedInClient)
+      Clerk.environment = mockEnvironment
+      StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, "device_token_a")
+      coEvery { mockSessionApi.deleteSessions(any()) } coAnswers
+        {
+          firstArg<ManualClientSyncRequest>()
+            .recordResponse(requestDeviceToken = "device_token_a", responseDeviceToken = null)
+          ClerkResult.success(Client(id = "client_a"))
+            .withTags(
+              mapOf(
+                Response::class to
+                  orderedResponse(
+                    Clerk.stateStore.observeResponse(serverDateMillis = 1_783_965_600_000)
+                  )
+              )
+            )
+        }
+
+      SignOutService.signOut()
+      ClientSyncingMiddleware(json = ClerkApi.json)
+        .intercept(
+          chainFor(
+            piggybackedClientResponse(
+              client = signedInClient,
+              deviceToken = "device_token_a",
+              date = "Mon, 13 Jul 2026 18:00:00 GMT",
+            )
+          )
+        )
+
+      assertNull("The signed-out session should stay signed out", Clerk.session)
+      assertEquals(emptyList<Session>(), Clerk.client.sessions)
+    }
+
+  @Test
+  fun `signOut keeps the client and device token another app shared while credentials were being cleared`() =
+    runTest {
+      setupActiveSession()
+      StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, "device_token_a")
+      val sharedClient = clientWithSession(clientId = "client_b", sessionId = "sess_b")
+      mockkObject(RestoreCredentials)
+      coEvery { RestoreCredentials.clearSilently() } coAnswers
+        {
+          Clerk.updateClient(sharedClient)
+          StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, "device_token_b")
+        }
+      coEvery { mockSessionApi.deleteSessions(any()) } coAnswers
+        {
+          firstArg<ManualClientSyncRequest>()
+            .recordResponse(requestDeviceToken = "device_token_a", responseDeviceToken = null)
+          ClerkResult.success(Client(id = "client_a"))
+        }
+
+      SignOutService.signOut()
+
+      assertEquals("device_token_b", StorageHelper.loadValue(StorageKey.DEVICE_TOKEN))
+      assertEquals("client_b", Clerk.client.id)
+      assertEquals("sess_b", Clerk.session?.id)
+    }
 
   @Test
   fun `signOut drops the device token and the client when the server refuses the sign-out`() =
@@ -557,5 +630,65 @@ class SignOutServiceTest {
 
     assertNull("Cancelled sign-out should not return a result", result)
     assertNull("Session should be cleared", Clerk.session)
+  }
+
+  private fun clientWithSession(clientId: String, sessionId: String): Client =
+    Client(
+      id = clientId,
+      sessions =
+        listOf(
+          Session(
+            id = sessionId,
+            status = Session.SessionStatus.ACTIVE,
+            expireAt = Long.MAX_VALUE,
+            lastActiveAt = 1_000,
+            createdAt = 1_000,
+            updatedAt = 1_000,
+          )
+        ),
+      lastActiveSessionId = sessionId,
+    )
+
+  private fun orderedResponse(order: ClientStateStore.ResponseOrder?): Response =
+    Response.Builder()
+      .request(
+        Request.Builder()
+          .url("https://api.clerk.com/v1/client/sessions")
+          .tag(ClientStateStore.ResponseOrder::class.java, order)
+          .build()
+      )
+      .protocol(Protocol.HTTP_1_1)
+      .code(200)
+      .message("OK")
+      .build()
+
+  private fun piggybackedClientResponse(
+    client: Client,
+    deviceToken: String,
+    date: String,
+  ): Response =
+    Response.Builder()
+      .request(
+        Request.Builder()
+          .url("https://api.clerk.com/v1/client/sessions/${client.lastActiveSessionId}/touch")
+          .post("".toRequestBody("application/x-www-form-urlencoded".toMediaType()))
+          .header("Authorization", deviceToken)
+          .build()
+      )
+      .protocol(Protocol.HTTP_1_1)
+      .code(200)
+      .message("OK")
+      .header("Date", date)
+      .body(
+        """{"response": {"object": "session"}, "client": ${ClerkApi.json.encodeToString(Client.serializer(), client)}}"""
+          .toResponseBody("application/json".toMediaType())
+      )
+      .build()
+
+  private fun chainFor(response: Response): Interceptor.Chain {
+    val chain = mockk<Interceptor.Chain>()
+    every { chain.request() } returns response.request
+    every { chain.proceed(response.request) } returns response
+    return chain
   }
 }
