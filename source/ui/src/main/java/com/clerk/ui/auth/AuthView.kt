@@ -197,47 +197,6 @@ public fun AuthView(
   }
 }
 
-@Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
-@Composable
-public fun AuthView(
-  modifier: Modifier = Modifier,
-  clerkTheme: ClerkTheme? = null,
-  logo: (@Composable () -> Unit)? = null,
-  initialIdentifier: String? = null,
-  initialFirstName: String? = null,
-  initialLastName: String? = null,
-  lockPrefilledFields: Boolean = false,
-  persistIdentifiers: Boolean = true,
-  preferGoogleOneTap: Boolean = true,
-  startSocialOAuthAsSignUp: Boolean = false,
-  enableRestoreCredentials: Boolean = false,
-  unsafeMetadata: Map<String, Any>? = null,
-  isDismissible: Boolean = true,
-  onDismiss: (() -> Unit)? = null,
-  onAuthComplete: () -> Unit = {},
-  mode: AuthMode = AuthMode.SignInOrUp,
-) {
-  AuthView(
-    modifier = modifier,
-    clerkTheme = clerkTheme,
-    logo = logo,
-    initialIdentifier = initialIdentifier,
-    initialFirstName = initialFirstName,
-    initialLastName = initialLastName,
-    lockPrefilledFields = lockPrefilledFields,
-    persistIdentifiers = persistIdentifiers,
-    preferGoogleOneTap = preferGoogleOneTap,
-    startSocialOAuthAsSignUp = startSocialOAuthAsSignUp,
-    enableRestoreCredentials = enableRestoreCredentials,
-    preferredEmailStrategy = null,
-    unsafeMetadata = unsafeMetadata,
-    isDismissible = isDismissible,
-    onDismiss = onDismiss,
-    onAuthComplete = onAuthComplete,
-    mode = mode,
-  )
-}
-
 @Composable
 private fun rememberAuthFlowCompletion(
   isDismissible: Boolean,
