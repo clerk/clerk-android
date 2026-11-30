@@ -62,7 +62,11 @@ internal fun <T> ItemMoreMenu(
       enabled = enabled,
       onClick = { expanded = true },
     ) {
-      Icon(imageVector = icon, contentDescription = menuContentDescription, tint = iconTint)
+      Icon(
+        imageVector = icon,
+        contentDescription = menuContentDescription,
+        tint = if (enabled) iconTint else iconTint.copy(alpha = DISABLED_ICON_ALPHA),
+      )
     }
 
     DropdownMenu(
@@ -96,6 +100,8 @@ internal fun <T> ItemMoreMenu(
     }
   }
 }
+
+private const val DISABLED_ICON_ALPHA = 0.38f
 
 internal data class DropDownItem<T>(
   val id: T,
