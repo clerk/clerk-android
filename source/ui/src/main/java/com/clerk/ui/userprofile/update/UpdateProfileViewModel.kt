@@ -55,39 +55,45 @@ internal class UpdateProfileViewModel(
     guardUser({ _state.value = State.Error("User not authenticated") }) { user ->
       viewModelScope.launch {
         _state.value = State.Loading
-        user
-          .setProfileImage(file)
-          .onFailure {
-            _state.value = State.Error("Failed to set profile image: ${it.errorMessage}")
-          }
-          .onSuccess {
-            user
-              .get()
-              .onFailure {
-                _state.value = State.Error("Failed to refresh user: ${it.errorMessage}")
-              }
-              .onSuccess { refreshed -> _state.value = State.Success }
-          }
+        uploadProfileImage(user, file)
       }
     }
   }
 
   fun uploadProfileImage(contentResolver: ContentResolver, cacheDir: File, uri: Uri) {
-    viewModelScope.launch {
-      _state.value = State.Loading
-      val file = withContext(ioDispatcher) { copyImageToCache(contentResolver, cacheDir, uri) }
-      if (file == null) {
-        _state.value = State.Error("Failed to read the selected image")
-      } else {
-        uploadProfileImage(file)
+    guardUser({ _state.value = State.Error("User not authenticated") }) { user ->
+      viewModelScope.launch {
+        _state.value = State.Loading
+        val file = withContext(ioDispatcher) { copyImageToCache(contentResolver, cacheDir, uri) }
+        if (file == null) {
+          _state.value = State.Error("Failed to read the selected image")
+        } else {
+          try {
+            uploadProfileImage(user, file)
+          } finally {
+            withContext(ioDispatcher) { file.delete() }
+          }
+        }
       }
     }
+  }
+
+  private suspend fun uploadProfileImage(user: User, file: File) {
+    user
+      .setProfileImage(file)
+      .onFailure { _state.value = State.Error("Failed to set profile image: ${it.errorMessage}") }
+      .onSuccess {
+        user
+          .get()
+          .onFailure { _state.value = State.Error("Failed to refresh user: ${it.errorMessage}") }
+          .onSuccess { refreshed -> _state.value = State.Success }
+      }
   }
 
   private fun copyImageToCache(contentResolver: ContentResolver, cacheDir: File, uri: Uri): File? =
     try {
       contentResolver.openInputStream(uri)?.use { input ->
-        File(cacheDir, PROFILE_IMAGE_FILE_NAME).also { file ->
+        File.createTempFile(PROFILE_IMAGE_PREFIX, PROFILE_IMAGE_SUFFIX, cacheDir).also { file ->
           file.outputStream().use { output -> input.copyTo(output) }
         }
       }
@@ -117,7 +123,8 @@ internal class UpdateProfileViewModel(
   }
 
   private companion object {
-    const val PROFILE_IMAGE_FILE_NAME = "image.png"
+    const val PROFILE_IMAGE_PREFIX = "profile-image-"
+    const val PROFILE_IMAGE_SUFFIX = ".png"
   }
 
   sealed interface State {

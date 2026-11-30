@@ -31,13 +31,17 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
 class UpdateProfileViewModelTest {
 
   @get:org.junit.Rule val dispatcherRule = MainDispatcherRule()
@@ -112,11 +116,16 @@ class UpdateProfileViewModelTest {
   }
 
   @Test
-  fun uploadProfileImage_fromUri_copiesTheStreamAndUploads() = runTest {
+  fun uploadProfileImage_fromUri_copiesTheStreamUploadsAndDeletesTheCopy() = runTest {
     val user = mockk<User>()
     every { Clerk.user } returns user
     val uploaded = slot<File>()
-    coEvery { user.setProfileImage(capture(uploaded)) } returns ClerkResult.success(mockk())
+    var uploadedContent: String? = null
+    coEvery { user.setProfileImage(capture(uploaded)) } answers
+      {
+        uploadedContent = uploaded.captured.readText()
+        ClerkResult.success(mockk())
+      }
     coEvery { user.get() } returns ClerkResult.success(user)
     val uri = mockk<Uri>()
     val contentResolver = mockk<ContentResolver>()
@@ -131,7 +140,30 @@ class UpdateProfileViewModelTest {
       assertEquals(UpdateProfileViewModel.State.Success, awaitItem())
     }
     assertEquals(cacheDir, uploaded.captured.parentFile)
-    assertEquals("picture", uploaded.captured.readText())
+    assertEquals("picture", uploadedContent)
+    assertFalse(uploaded.captured.exists())
+  }
+
+  @Test
+  fun uploadProfileImage_fromUri_twice_givesEachPickItsOwnFile() = runTest {
+    val user = mockk<User>()
+    every { Clerk.user } returns user
+    val uploaded = mutableListOf<File>()
+    coEvery { user.setProfileImage(capture(uploaded)) } returns ClerkResult.success(mockk())
+    coEvery { user.get() } returns ClerkResult.success(user)
+    val uri = mockk<Uri>()
+    val contentResolver = mockk<ContentResolver>()
+    every { contentResolver.openInputStream(uri) } returnsMany
+      listOf("first".byteInputStream(), "second".byteInputStream())
+    val cacheDir = createTempDirectory().toFile()
+
+    val viewModel = UpdateProfileViewModel(ioDispatcher = StandardTestDispatcher(testScheduler))
+    viewModel.uploadProfileImage(contentResolver, cacheDir, uri)
+    viewModel.uploadProfileImage(contentResolver, cacheDir, uri)
+    advanceUntilIdle()
+
+    assertEquals(2, uploaded.size)
+    assertTrue(uploaded[0].path != uploaded[1].path)
   }
 
   @Test
