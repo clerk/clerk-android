@@ -394,7 +394,14 @@ internal class ConfigurationManager(
     if (validationError != null) return validationError
 
     ensureStorageInitialized()
-    StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, deviceToken)
+    val previousDeviceToken = StorageHelper.loadValue(StorageKey.DEVICE_TOKEN)
+    if (previousDeviceToken != deviceToken) {
+      fenceClientResponsesAfterSharedDeviceTokenChange()
+      if (deviceTokenTargetsDifferentClient(previous = previousDeviceToken, next = deviceToken)) {
+        resetClientStateForDeviceTokenChange()
+      }
+      StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, deviceToken)
+    }
 
     return refreshClientAndEnvironment(
       attempt = currentRefreshAttempt(),
