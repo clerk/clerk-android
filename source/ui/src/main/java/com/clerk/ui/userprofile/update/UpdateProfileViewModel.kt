@@ -16,7 +16,6 @@ import com.clerk.api.user.update
 import com.clerk.ui.core.common.guardUser
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -97,12 +96,7 @@ internal class UpdateProfileViewModel(
   }
 
   private fun copyImageToCache(contentResolver: ContentResolver, cacheDir: File, uri: Uri): File? {
-    val directory =
-      try {
-        Files.createTempDirectory(cacheDir.toPath(), PROFILE_IMAGE_PREFIX).toFile()
-      } catch (_: IOException) {
-        return null
-      }
+    val directory = createTempDirectory(cacheDir) ?: return null
     val file = File(directory, PROFILE_IMAGE_FILE_NAME)
     val copied =
       try {
@@ -137,6 +131,16 @@ internal class UpdateProfileViewModel(
   fun reset() {
     _state.value = State.Idle
   }
+
+  private fun createTempDirectory(cacheDir: File): File? =
+    try {
+      File.createTempFile(PROFILE_IMAGE_PREFIX, "", cacheDir).let { marker ->
+        marker.delete()
+        marker.takeIf { it.mkdir() }
+      }
+    } catch (_: IOException) {
+      null
+    }
 
   private companion object {
     const val PROFILE_IMAGE_PREFIX = "profile-image-"
