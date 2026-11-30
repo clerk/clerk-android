@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -267,6 +269,7 @@ internal fun AddMfaSmsRow(
     Row(
       modifier =
         Modifier.fillMaxWidth()
+          .selectable(selected = selected, role = Role.RadioButton, onClick = onSelected)
           .background(color = ClerkMaterialTheme.colors.input, shape = ClerkMaterialTheme.shape)
           .border(dp1, color = borderColor, shape = ClerkMaterialTheme.shape)
           .padding(horizontal = dp6)
@@ -282,7 +285,7 @@ internal fun AddMfaSmsRow(
         style = ClerkMaterialTheme.typography.bodyMedium,
       )
       Spacer(modifier = Modifier.weight(1f))
-      RadioButton(selected = selected, onClick = onSelected)
+      RadioButton(selected = selected, onClick = null)
     }
   }
 }
