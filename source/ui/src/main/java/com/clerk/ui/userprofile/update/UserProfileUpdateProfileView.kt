@@ -69,7 +69,13 @@ private fun UserProfileUpdateProfileViewImpl(
   val context = LocalContext.current
 
   val (takePhotoLauncher, pickPhotoLauncher) =
-    createLaunchers(context, onUploadProfileImage = viewModel::uploadProfileImage)
+    createLaunchers(
+      context,
+      onUploadProfileImage = viewModel::uploadProfileImage,
+      onUploadProfileImageUri = { uri ->
+        viewModel.uploadProfileImage(context.contentResolver, context.cacheDir, uri)
+      },
+    )
 
   ClerkMaterialTheme {
     ClerkThemedProfileScaffold(
@@ -111,6 +117,7 @@ private fun UserProfileUpdateProfileViewImpl(
 private fun createLaunchers(
   context: Context,
   onUploadProfileImage: (File) -> Unit,
+  onUploadProfileImageUri: (Uri) -> Unit,
 ): Pair<
   ManagedActivityResultLauncher<Void?, Bitmap?>,
   ManagedActivityResultLauncher<PickVisualMediaRequest, Uri?>,
@@ -126,8 +133,7 @@ private fun createLaunchers(
   val pickPhotoLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
       if (uri != null) {
-        val file = createImageFileFromUri(context, uri)
-        onUploadProfileImage(file)
+        onUploadProfileImageUri(uri)
       }
     }
   return Pair(takePhotoLauncher, pickPhotoLauncher)
@@ -195,15 +201,5 @@ private fun createImageFileFromBitmap(directory: String, bitmap: Bitmap): File {
   val fileOutputStream = FileOutputStream(file)
   bitmap.compress(CompressFormat.PNG, IMAGE_COMPRESSION, fileOutputStream)
   fileOutputStream.close()
-  return file
-}
-
-private fun createImageFileFromUri(context: android.content.Context, uri: android.net.Uri): File {
-  val file = File(context.cacheDir, "image.png")
-  val inputStream = context.contentResolver.openInputStream(uri)
-  val fileOutputStream = FileOutputStream(file)
-  inputStream!!.copyTo(fileOutputStream)
-  fileOutputStream.close()
-  inputStream.close()
   return file
 }

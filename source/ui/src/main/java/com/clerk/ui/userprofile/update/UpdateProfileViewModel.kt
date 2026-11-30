@@ -1,5 +1,7 @@
 package com.clerk.ui.userprofile.update
 
+import android.content.ContentResolver
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.clerk.api.network.serialization.errorMessage
@@ -13,11 +15,17 @@ import com.clerk.api.user.setProfileImage
 import com.clerk.api.user.update
 import com.clerk.ui.core.common.guardUser
 import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-internal class UpdateProfileViewModel : ViewModel() {
+internal class UpdateProfileViewModel(
+  private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) : ViewModel() {
 
   private val _state = MutableStateFlow<State>(State.Idle)
   val state = _state.asStateFlow()
@@ -64,6 +72,31 @@ internal class UpdateProfileViewModel : ViewModel() {
     }
   }
 
+  fun uploadProfileImage(contentResolver: ContentResolver, cacheDir: File, uri: Uri) {
+    viewModelScope.launch {
+      _state.value = State.Loading
+      val file = withContext(ioDispatcher) { copyImageToCache(contentResolver, cacheDir, uri) }
+      if (file == null) {
+        _state.value = State.Error("Failed to read the selected image")
+      } else {
+        uploadProfileImage(file)
+      }
+    }
+  }
+
+  private fun copyImageToCache(contentResolver: ContentResolver, cacheDir: File, uri: Uri): File? =
+    try {
+      contentResolver.openInputStream(uri)?.use { input ->
+        File(cacheDir, PROFILE_IMAGE_FILE_NAME).also { file ->
+          file.outputStream().use { output -> input.copyTo(output) }
+        }
+      }
+    } catch (_: IOException) {
+      null
+    } catch (_: SecurityException) {
+      null
+    }
+
   fun save(firstName: String?, lastName: String?, username: String?) {
     _state.value = State.Loading
     guardUser({ _state.value = State.Error("User not authenticated") }) { user ->
@@ -81,6 +114,10 @@ internal class UpdateProfileViewModel : ViewModel() {
 
   fun reset() {
     _state.value = State.Idle
+  }
+
+  private companion object {
+    const val PROFILE_IMAGE_FILE_NAME = "image.png"
   }
 
   sealed interface State {
