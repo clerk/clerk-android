@@ -22,6 +22,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -103,9 +104,31 @@ class UserProfilePasskeyRenameViewModelTest {
     )
 
     viewModel.renamePasskey(passkeyId = "passkey_123", newName = "Work laptop")
-    viewModel.clearError()
+    viewModel.clearError("Passkey not found")
 
     assertEquals(UserProfilePasskeyRenameViewModel.State.Loading, viewModel.state.value)
+  }
+
+  @Test
+  fun `clearing a shown error keeps a different error that replaced it`() = runTest {
+    val passkey = mockk<Passkey>()
+    val user = mockk<User>()
+    every { passkey.id } returns "passkey_123"
+    every { user.passkeys } returns listOf(passkey)
+    every { Clerk.user } returns user
+    val error = ClerkErrorResponse(errors = listOf(Error(longMessage = "fail")))
+    coEvery { passkey.update(name = "Work laptop") } returns ClerkResult.Failure(error)
+
+    val viewModel = UserProfilePasskeyRenameViewModel()
+    viewModel.renamePasskey(passkeyId = "missing", newName = "Work laptop")
+    viewModel.renamePasskey(passkeyId = "passkey_123", newName = "Work laptop")
+    advanceUntilIdle()
+    viewModel.clearError("Passkey not found")
+
+    assertEquals(
+      UserProfilePasskeyRenameViewModel.State.Error("Failed to rename passkey: fail"),
+      viewModel.state.value,
+    )
   }
 
   @Test
@@ -116,7 +139,7 @@ class UserProfilePasskeyRenameViewModelTest {
 
     val viewModel = UserProfilePasskeyRenameViewModel()
     viewModel.renamePasskey(passkeyId = "missing", newName = "Work laptop")
-    viewModel.clearError()
+    viewModel.clearError("Passkey not found")
 
     assertEquals(UserProfilePasskeyRenameViewModel.State.Idle, viewModel.state.value)
   }

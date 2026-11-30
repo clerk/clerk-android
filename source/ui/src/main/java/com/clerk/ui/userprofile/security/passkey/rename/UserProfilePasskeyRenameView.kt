@@ -65,7 +65,7 @@ private fun UserProfilePasskeyRenameViewImpl(
     modifier = modifier,
     hasBackButton = true,
     errorMessage = errorMessage,
-    onErrorShown = viewModel::clearError,
+    onErrorShown = { errorMessage?.let(viewModel::clearError) },
     title = stringResource(R.string.rename_passkey),
     onBackPressed = { userProfileState.navigateBack() },
   ) {

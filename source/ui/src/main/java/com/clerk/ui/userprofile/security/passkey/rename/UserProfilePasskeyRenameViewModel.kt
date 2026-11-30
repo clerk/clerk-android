@@ -38,8 +38,10 @@ internal class UserProfilePasskeyRenameViewModel : ViewModel() {
     _state.value = State.Idle
   }
 
-  fun clearError() {
-    _state.update { current -> if (current is State.Error) State.Idle else current }
+  fun clearError(shownMessage: String) {
+    _state.update { current ->
+      if (current is State.Error && current.message == shownMessage) State.Idle else current
+    }
   }
 
   sealed interface State {

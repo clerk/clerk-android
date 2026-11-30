@@ -136,7 +136,7 @@ class UserProfileChangePasswordViewModelTest {
 
     every { Clerk.user } returns user
     viewModel.resetPassword("old", "new", false)
-    viewModel.clearError()
+    viewModel.clearError("User does not exist")
 
     assertEquals(UserProfileChangePasswordViewModel.State.Loading, viewModel.state.value)
   }
