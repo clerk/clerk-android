@@ -883,7 +883,7 @@ public class Auth internal constructor() {
   }
 
   private fun removeSessionLocally(sessionId: String) {
-    Clerk.removeInvalidatedSession(sessionId)
+    Clerk.stateStore.removeInvalidatedSession(sessionId)
   }
 
   private suspend fun refreshClientAfterSessionMutation(
