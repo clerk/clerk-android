@@ -65,7 +65,7 @@ private fun UserProfilePasskeyRenameViewImpl(
     modifier = modifier,
     hasBackButton = true,
     errorMessage = errorMessage,
-    onErrorShown = viewModel::resetState,
+    onErrorShown = viewModel::clearError,
     title = stringResource(R.string.rename_passkey),
     onBackPressed = { userProfileState.navigateBack() },
   ) {
@@ -84,7 +84,8 @@ private fun UserProfilePasskeyRenameViewImpl(
     ClerkButton(
       modifier = Modifier.fillMaxWidth(),
       text = stringResource(R.string.save),
-      isEnabled = updatedPasskeyName != null,
+      isEnabled =
+        updatedPasskeyName != null && state !is UserProfilePasskeyRenameViewModel.State.Loading,
       isLoading = state is UserProfilePasskeyRenameViewModel.State.Loading,
       onClick = {
         updatedPasskeyName?.let { viewModel.renamePasskey(passkeyId = passkeyId, newName = it) }

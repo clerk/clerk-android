@@ -21,6 +21,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 
@@ -117,6 +118,27 @@ class UserProfileChangePasswordViewModelTest {
       assertEquals(UserProfileChangePasswordViewModel.State.Loading, awaitItem())
       assertEquals(UserProfileChangePasswordViewModel.State.Error("fail"), awaitItem())
     }
+  }
+
+  @Test
+  fun clearError_keepsALaterLoadingState() = runTest {
+    val user = mockk<User>()
+    every { Clerk.user } returns user
+    coEvery { user.updatePassword(any()) } coAnswers { awaitCancellation() }
+
+    val viewModel = UserProfileChangePasswordViewModel()
+    every { Clerk.user } returns null
+    viewModel.resetPassword("old", "new", false)
+    assertEquals(
+      UserProfileChangePasswordViewModel.State.Error("User does not exist"),
+      viewModel.state.value,
+    )
+
+    every { Clerk.user } returns user
+    viewModel.resetPassword("old", "new", false)
+    viewModel.clearError()
+
+    assertEquals(UserProfileChangePasswordViewModel.State.Loading, viewModel.state.value)
   }
 
   @Test

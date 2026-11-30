@@ -15,6 +15,7 @@ import com.clerk.ui.core.common.guardUser
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 internal class UpdateProfileViewModel : ViewModel() {
@@ -81,6 +82,10 @@ internal class UpdateProfileViewModel : ViewModel() {
 
   fun reset() {
     _state.value = State.Idle
+  }
+
+  fun clearError() {
+    _state.update { current -> if (current is State.Error) State.Idle else current }
   }
 
   sealed interface State {

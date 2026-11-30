@@ -21,6 +21,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -83,6 +84,41 @@ class UserProfilePasskeyRenameViewModelTest {
         awaitItem(),
       )
     }
+  }
+
+  @Test
+  fun `clearing a shown error does not overwrite a rename that started afterwards`() = runTest {
+    val passkey = mockk<Passkey>()
+    val user = mockk<User>()
+    every { passkey.id } returns "passkey_123"
+    every { user.passkeys } returns listOf(passkey)
+    every { Clerk.user } returns user
+    coEvery { passkey.update(name = "Work laptop") } coAnswers { awaitCancellation() }
+
+    val viewModel = UserProfilePasskeyRenameViewModel()
+    viewModel.renamePasskey(passkeyId = "missing", newName = "Work laptop")
+    assertEquals(
+      UserProfilePasskeyRenameViewModel.State.Error("Passkey not found"),
+      viewModel.state.value,
+    )
+
+    viewModel.renamePasskey(passkeyId = "passkey_123", newName = "Work laptop")
+    viewModel.clearError()
+
+    assertEquals(UserProfilePasskeyRenameViewModel.State.Loading, viewModel.state.value)
+  }
+
+  @Test
+  fun `clearing an error returns to Idle`() = runTest {
+    val user = mockk<User>()
+    every { user.passkeys } returns emptyList()
+    every { Clerk.user } returns user
+
+    val viewModel = UserProfilePasskeyRenameViewModel()
+    viewModel.renamePasskey(passkeyId = "missing", newName = "Work laptop")
+    viewModel.clearError()
+
+    assertEquals(UserProfilePasskeyRenameViewModel.State.Idle, viewModel.state.value)
   }
 
   @Test

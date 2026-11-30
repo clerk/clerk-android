@@ -79,7 +79,7 @@ private fun UserProfileUpdateProfileViewImpl(
       horizontalPadding = dp0,
       onBackPressed = { userProfileState.navigateBack() },
       errorMessage = errorMessage,
-      onErrorShown = viewModel::reset,
+      onErrorShown = viewModel::clearError,
       content = {
         Box(modifier = Modifier.fillMaxWidth()) {
           AvatarView(
