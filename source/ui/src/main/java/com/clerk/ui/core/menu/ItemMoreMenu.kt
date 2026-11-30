@@ -45,6 +45,7 @@ internal fun <T> ItemMoreMenu(
   dropDownItems: ImmutableList<DropDownItem<T>>,
   onClick: (T) -> Unit,
   modifier: Modifier = Modifier,
+  enabled: Boolean = true,
   icon: ImageVector = Icons.Outlined.MoreVert,
   iconTint: Color = ClerkMaterialTheme.colors.mutedForeground,
   menuContentDescription: String = stringResource(R.string.more_options),
@@ -56,8 +57,9 @@ internal fun <T> ItemMoreMenu(
     IconButton(
       modifier =
         modifier
-          .menuAnchor(type = ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = true)
+          .menuAnchor(type = ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = enabled)
           .semantics { role = Role.Button },
+      enabled = enabled,
       onClick = { expanded = true },
     ) {
       Icon(imageVector = icon, contentDescription = menuContentDescription, tint = iconTint)
