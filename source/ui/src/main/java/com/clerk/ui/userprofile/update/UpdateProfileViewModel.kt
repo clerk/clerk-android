@@ -16,6 +16,7 @@ import com.clerk.api.user.update
 import com.clerk.ui.core.common.guardUser
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -75,7 +76,9 @@ internal class UpdateProfileViewModel(
             uploadProfileImage(user, file)
           }
         } finally {
-          copy?.let { file -> withContext(NonCancellable + ioDispatcher) { file.delete() } }
+          copy?.parentFile?.let { directory ->
+            withContext(NonCancellable + ioDispatcher) { directory.deleteRecursively() }
+          }
         }
       }
     }
@@ -94,12 +97,13 @@ internal class UpdateProfileViewModel(
   }
 
   private fun copyImageToCache(contentResolver: ContentResolver, cacheDir: File, uri: Uri): File? {
-    val file =
+    val directory =
       try {
-        File.createTempFile(PROFILE_IMAGE_PREFIX, PROFILE_IMAGE_SUFFIX, cacheDir)
+        Files.createTempDirectory(cacheDir.toPath(), PROFILE_IMAGE_PREFIX).toFile()
       } catch (_: IOException) {
         return null
       }
+    val file = File(directory, PROFILE_IMAGE_FILE_NAME)
     val copied =
       try {
         contentResolver.openInputStream(uri)?.use { input ->
@@ -111,7 +115,7 @@ internal class UpdateProfileViewModel(
       } catch (_: SecurityException) {
         false
       }
-    if (!copied) file.delete()
+    if (!copied) directory.deleteRecursively()
     return file.takeIf { copied }
   }
 
@@ -136,7 +140,7 @@ internal class UpdateProfileViewModel(
 
   private companion object {
     const val PROFILE_IMAGE_PREFIX = "profile-image-"
-    const val PROFILE_IMAGE_SUFFIX = ".png"
+    const val PROFILE_IMAGE_FILE_NAME = "image.png"
   }
 
   sealed interface State {

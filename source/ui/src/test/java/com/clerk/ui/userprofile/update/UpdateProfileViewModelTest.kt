@@ -130,6 +130,7 @@ class UpdateProfileViewModelTest {
     coEvery { user.setProfileImage(capture(uploaded)) } answers
       {
         uploadedContent = uploaded.captured.readText()
+        File(uploaded.captured.parentFile, "compressed_image.png").writeText("compressed")
         ClerkResult.success(mockk())
       }
     coEvery { user.get() } returns ClerkResult.success(user)
@@ -145,9 +146,9 @@ class UpdateProfileViewModelTest {
       assertEquals(UpdateProfileViewModel.State.Loading, awaitItem())
       assertEquals(UpdateProfileViewModel.State.Success, awaitItem())
     }
-    assertEquals(cacheDir, uploaded.captured.parentFile)
+    assertEquals(cacheDir, uploaded.captured.parentFile.parentFile)
     assertEquals("picture", uploadedContent)
-    assertFalse(uploaded.captured.exists())
+    assertEquals(emptyList(), cacheDir.listFiles().orEmpty().toList())
   }
 
   @Test
