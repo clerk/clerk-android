@@ -39,13 +39,15 @@ class BottomSheetTopBarTest {
   fun `the phone row is one selectable radio row`() {
     var selections = 0
     composeTestRule.setContent {
-      AddMfaSmsRow(
-        flag = "🇺🇸",
-        regionCode = "US",
-        phoneNumber = "+15555550100",
-        selected = true,
-        onSelected = { selections++ },
-      )
+      ClerkMaterialTheme {
+        AddMfaSmsRow(
+          flag = "🇺🇸",
+          regionCode = "US",
+          phoneNumber = "+15555550100",
+          selected = true,
+          onSelected = { selections++ },
+        )
+      }
     }
 
     composeTestRule.onAllNodes(isSelectable()).assertCountEquals(1)
