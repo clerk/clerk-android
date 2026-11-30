@@ -1,6 +1,7 @@
 package com.clerk.api.sdk
 
 import android.content.Context
+import androidx.compose.ui.unit.dp
 import com.clerk.api.Clerk
 import com.clerk.api.ClerkConfigurationOptions
 import com.clerk.api.configuration.connectivity.NetworkConnectivityMonitor
@@ -16,6 +17,8 @@ import com.clerk.api.session.Session
 import com.clerk.api.session.SessionTokensCache
 import com.clerk.api.storage.StorageHelper
 import com.clerk.api.storage.StorageKey
+import com.clerk.api.ui.ClerkDesign
+import com.clerk.api.ui.ClerkTheme
 import com.clerk.api.user.User
 import io.mockk.coEvery
 import io.mockk.every
@@ -140,6 +143,22 @@ class ClerkConfigurationSwitchTest {
     assertEquals(FIRST_PROXY, ClerkApi.configuredBaseUrl)
     assertEquals("$FIRST_PROXY/v1/", ClerkApi.configuredUrlWithVersion)
     assertTrue(Clerk.debugMode)
+  }
+
+  @Test
+  fun `initialize after configuration applies a passed theme and keeps the current one otherwise`() {
+    val firstTheme = ClerkTheme(design = ClerkDesign(borderRadius = 4.dp))
+    val secondTheme = ClerkTheme(design = ClerkDesign(borderRadius = 12.dp))
+    Clerk.initialize(context = context, publishableKey = FIRST_KEY, theme = firstTheme)
+
+    Clerk.initialize(context = context, publishableKey = SECOND_KEY, theme = secondTheme)
+
+    assertEquals(FIRST_KEY, Clerk.publishableKey)
+    assertEquals(secondTheme, Clerk.customTheme)
+
+    Clerk.initialize(context = context, publishableKey = SECOND_KEY)
+
+    assertEquals(secondTheme, Clerk.customTheme)
   }
 
   private fun signedInClient(): Pair<Client, User> {
