@@ -899,8 +899,11 @@ private fun deviceTokenClientId(token: String?): String? =
 
 /** Drops client, session and token caches that belonged to the previous device token. */
 private fun resetClientStateForDeviceTokenChange() {
-  val previousSessionIds = Clerk.clientOrNull?.sessions.orEmpty().map { it.id }
-  Clerk.updateClient(Client())
+  val previousSessionIds = mutableSetOf<String>()
+  Clerk.stateStore.applyClient(Client()) { replaced ->
+    previousSessionIds += replaced?.sessions.orEmpty().map { it.id }
+    SessionTokenFetcher.shared.fenceSignedOutSessions(previousSessionIds)
+  }
   Clerk.clearSessionAndUserState()
   SessionTokenFetcher.shared.signOut(previousSessionIds)
 }
