@@ -18,6 +18,7 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -64,15 +65,17 @@ internal class UpdateProfileViewModel(
     guardUser({ _state.value = State.Error("User not authenticated") }) { user ->
       viewModelScope.launch {
         _state.value = State.Loading
-        val file = withContext(ioDispatcher) { copyImageToCache(contentResolver, cacheDir, uri) }
-        if (file == null) {
-          _state.value = State.Error("Failed to read the selected image")
-        } else {
-          try {
+        var copy: File? = null
+        try {
+          withContext(ioDispatcher) { copy = copyImageToCache(contentResolver, cacheDir, uri) }
+          val file = copy
+          if (file == null) {
+            _state.value = State.Error("Failed to read the selected image")
+          } else {
             uploadProfileImage(user, file)
-          } finally {
-            withContext(ioDispatcher) { file.delete() }
           }
+        } finally {
+          copy?.let { file -> withContext(NonCancellable + ioDispatcher) { file.delete() } }
         }
       }
     }
@@ -90,18 +93,27 @@ internal class UpdateProfileViewModel(
       }
   }
 
-  private fun copyImageToCache(contentResolver: ContentResolver, cacheDir: File, uri: Uri): File? =
-    try {
-      contentResolver.openInputStream(uri)?.use { input ->
-        File.createTempFile(PROFILE_IMAGE_PREFIX, PROFILE_IMAGE_SUFFIX, cacheDir).also { file ->
-          file.outputStream().use { output -> input.copyTo(output) }
-        }
+  private fun copyImageToCache(contentResolver: ContentResolver, cacheDir: File, uri: Uri): File? {
+    val file =
+      try {
+        File.createTempFile(PROFILE_IMAGE_PREFIX, PROFILE_IMAGE_SUFFIX, cacheDir)
+      } catch (_: IOException) {
+        return null
       }
-    } catch (_: IOException) {
-      null
-    } catch (_: SecurityException) {
-      null
-    }
+    val copied =
+      try {
+        contentResolver.openInputStream(uri)?.use { input ->
+          file.outputStream().use { output -> input.copyTo(output) }
+          true
+        } ?: false
+      } catch (_: IOException) {
+        false
+      } catch (_: SecurityException) {
+        false
+      }
+    if (!copied) file.delete()
+    return file.takeIf { copied }
+  }
 
   fun save(firstName: String?, lastName: String?, username: String?) {
     _state.value = State.Loading
