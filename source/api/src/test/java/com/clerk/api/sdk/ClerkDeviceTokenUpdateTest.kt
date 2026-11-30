@@ -13,6 +13,7 @@ import com.clerk.api.network.model.environment.UserSettings
 import com.clerk.api.network.model.token.TokenResource
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.session.Session
+import com.clerk.api.session.SessionTokenFetcher
 import com.clerk.api.session.SessionTokensCache
 import com.clerk.api.storage.StorageHelper
 import com.clerk.api.storage.StorageKey
@@ -168,6 +169,11 @@ class ClerkDeviceTokenUpdateTest {
       releaseRefresh.complete(Unit)
       assertTrue(withTimeout(ASYNC_TIMEOUT_MS) { update.await() } is ClerkResult.Success)
       assertEquals("client_b", Clerk.client.id)
+      val retained = SessionTokenFetcher.shared.getTokenResult(session) as ClerkResult.Failure
+      assertEquals(
+        SessionTokenFetcher.TOKEN_REQUEST_SUPERSEDED_ERROR_CODE,
+        retained.error?.errors?.firstOrNull()?.code,
+      )
       coVerify(exactly = 0) { Client.get() }
     }
 
