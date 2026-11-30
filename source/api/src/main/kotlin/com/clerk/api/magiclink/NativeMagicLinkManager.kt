@@ -482,6 +482,7 @@ internal fun parseMagicLinkCallback(
 }
 
 internal fun queryOrFragmentParam(uri: Uri, key: String): String? {
+  if (!uri.isHierarchical) return null
   val queryValue = uri.getQueryParameter(key)?.takeIf { it.isNotBlank() }
   val fragmentValue =
     uri.encodedFragment
