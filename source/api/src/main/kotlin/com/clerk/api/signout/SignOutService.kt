@@ -39,6 +39,7 @@ internal object SignOutService {
             Clerk.stateStore.applyClientResponse(result.value, result.responseOrder()) { replaced ->
               fenceReplacedSessions(replaced, signedOutSessionIds)
             }
+            signedOutSessionIds.forEach(Clerk::removeInvalidatedSession)
             signedOutClient = result.value
           }
         is ClerkResult.Failure -> serverFailure = result
@@ -53,9 +54,9 @@ internal object SignOutService {
         RestoreCredentials.clearSilently()
         if (signedOutClient == null) {
           StorageHelper.deleteValue(StorageKey.DEVICE_TOKEN)
-        }
-        Clerk.stateStore.applyClient(signedOutClient ?: Client()) { replaced ->
-          fenceReplacedSessions(replaced, signedOutSessionIds)
+          Clerk.stateStore.applyClient(Client()) { replaced ->
+            fenceReplacedSessions(replaced, signedOutSessionIds)
+          }
         }
         SessionTokenFetcher.shared.signOut(signedOutSessionIds)
       }
