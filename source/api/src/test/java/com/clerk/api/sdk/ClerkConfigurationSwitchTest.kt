@@ -149,14 +149,29 @@ class ClerkConfigurationSwitchTest {
   fun `initialize after configuration applies a passed theme and keeps the current one otherwise`() {
     val firstTheme = ClerkTheme(design = ClerkDesign(borderRadius = 4.dp))
     val secondTheme = ClerkTheme(design = ClerkDesign(borderRadius = 12.dp))
-    Clerk.initialize(context = context, publishableKey = FIRST_KEY, theme = firstTheme)
+    Clerk.initialize(
+      context = context,
+      publishableKey = FIRST_KEY,
+      options = ClerkConfigurationOptions(proxyUrl = FIRST_PROXY),
+      theme = firstTheme,
+    )
 
-    Clerk.initialize(context = context, publishableKey = SECOND_KEY, theme = secondTheme)
+    Clerk.initialize(
+      context = context,
+      publishableKey = SECOND_KEY,
+      options = ClerkConfigurationOptions(proxyUrl = SECOND_PROXY),
+      theme = secondTheme,
+    )
 
     assertEquals(FIRST_KEY, Clerk.publishableKey)
+    assertEquals(FIRST_PROXY, Clerk.proxyUrl)
     assertEquals(secondTheme, Clerk.customTheme)
 
-    Clerk.initialize(context = context, publishableKey = SECOND_KEY)
+    Clerk.initialize(
+      context = context,
+      publishableKey = SECOND_KEY,
+      options = ClerkConfigurationOptions(proxyUrl = SECOND_PROXY),
+    )
 
     assertEquals(secondTheme, Clerk.customTheme)
   }
