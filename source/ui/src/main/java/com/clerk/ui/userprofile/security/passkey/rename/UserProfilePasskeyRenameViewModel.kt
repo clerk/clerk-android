@@ -17,13 +17,18 @@ internal class UserProfilePasskeyRenameViewModel : ViewModel() {
   val state = _state.asStateFlow()
 
   fun renamePasskey(passkeyId: String, newName: String) {
+    _state.value = State.Loading
     guardUser(userDoesNotExist = { _state.value = State.Error("User does not exist") }) { user ->
+      val passkey = user.passkeys.find { it.id == passkeyId }
+      if (passkey == null) {
+        _state.value = State.Error("Passkey not found")
+        return@guardUser
+      }
       viewModelScope.launch {
-        user.passkeys
-          .find { it.id == passkeyId }
-          ?.update(name = newName)
-          ?.onSuccess { _state.value = State.Success }
-          ?.onFailure { _state.value = State.Error("Failed to rename passkey: ${it.errorMessage}") }
+        passkey
+          .update(name = newName)
+          .onSuccess { _state.value = State.Success }
+          .onFailure { _state.value = State.Error("Failed to rename passkey: ${it.errorMessage}") }
       }
     }
   }

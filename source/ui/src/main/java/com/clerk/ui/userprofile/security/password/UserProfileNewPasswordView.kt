@@ -72,6 +72,7 @@ private fun UserProfileNewPasswordViewImpl(
     }
     if (state is UserProfileChangePasswordViewModel.State.Error) {
       onError((state as UserProfileChangePasswordViewModel.State.Error).message)
+      viewModel.resetState()
     }
   }
   Column(modifier = modifier.fillMaxWidth().padding(bottom = dp24)) {

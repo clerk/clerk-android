@@ -52,6 +52,7 @@ class UserProfileChangePasswordViewModelTest {
     viewModel.state.test {
       assertEquals(UserProfileChangePasswordViewModel.State.Idle, awaitItem())
       viewModel.resetPassword("old", "new", true)
+      assertEquals(UserProfileChangePasswordViewModel.State.Loading, awaitItem())
       assertEquals(UserProfileChangePasswordViewModel.State.Success, awaitItem())
     }
     coVerify(exactly = 1) {
@@ -76,6 +77,7 @@ class UserProfileChangePasswordViewModelTest {
     viewModel.state.test {
       assertEquals(UserProfileChangePasswordViewModel.State.Idle, awaitItem())
       viewModel.resetPassword("old", "new", false)
+      assertEquals(UserProfileChangePasswordViewModel.State.Loading, awaitItem())
       assertEquals(UserProfileChangePasswordViewModel.State.Error("fail"), awaitItem())
     }
   }
@@ -88,10 +90,32 @@ class UserProfileChangePasswordViewModelTest {
     viewModel.state.test {
       assertEquals(UserProfileChangePasswordViewModel.State.Idle, awaitItem())
       viewModel.resetPassword("old", "new", false)
+      assertEquals(UserProfileChangePasswordViewModel.State.Loading, awaitItem())
       assertEquals(
         UserProfileChangePasswordViewModel.State.Error("User does not exist"),
         awaitItem(),
       )
+    }
+  }
+
+  @Test
+  fun resetPassword_afterResetState_reportsTheSameFailureAgain() = runTest {
+    val user = mockk<User>()
+    every { Clerk.user } returns user
+    val error = ClerkErrorResponse(errors = listOf(Error(longMessage = "fail")))
+    coEvery { user.updatePassword(any()) } returns ClerkResult.Failure(error)
+
+    val viewModel = UserProfileChangePasswordViewModel()
+    viewModel.state.test {
+      assertEquals(UserProfileChangePasswordViewModel.State.Idle, awaitItem())
+      viewModel.resetPassword("old", "new", false)
+      assertEquals(UserProfileChangePasswordViewModel.State.Loading, awaitItem())
+      assertEquals(UserProfileChangePasswordViewModel.State.Error("fail"), awaitItem())
+      viewModel.resetState()
+      assertEquals(UserProfileChangePasswordViewModel.State.Idle, awaitItem())
+      viewModel.resetPassword("old", "new", false)
+      assertEquals(UserProfileChangePasswordViewModel.State.Loading, awaitItem())
+      assertEquals(UserProfileChangePasswordViewModel.State.Error("fail"), awaitItem())
     }
   }
 
@@ -103,6 +127,7 @@ class UserProfileChangePasswordViewModelTest {
     viewModel.state.test {
       assertEquals(UserProfileChangePasswordViewModel.State.Idle, awaitItem())
       viewModel.resetPassword("old", "new", false)
+      assertEquals(UserProfileChangePasswordViewModel.State.Loading, awaitItem())
       assertEquals(
         UserProfileChangePasswordViewModel.State.Error("User does not exist"),
         awaitItem(),

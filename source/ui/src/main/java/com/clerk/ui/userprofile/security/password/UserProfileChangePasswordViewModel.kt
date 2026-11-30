@@ -22,6 +22,7 @@ internal class UserProfileChangePasswordViewModel : ViewModel() {
     newPassword: String,
     signOutOfOtherSessions: Boolean,
   ) {
+    _state.value = State.Loading
     guardUser(userDoesNotExist = { _state.value = State.Error("User does not exist") }) { user ->
       viewModelScope.launch {
         user

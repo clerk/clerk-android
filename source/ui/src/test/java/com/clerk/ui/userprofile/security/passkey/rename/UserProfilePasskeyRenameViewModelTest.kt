@@ -2,6 +2,8 @@ package com.clerk.ui.userprofile.security.passkey.rename
 
 import app.cash.turbine.test
 import com.clerk.api.Clerk
+import com.clerk.api.network.model.error.ClerkErrorResponse
+import com.clerk.api.network.model.error.Error
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.passkeys.Passkey
 import com.clerk.api.passkeys.update
@@ -52,10 +54,50 @@ class UserProfilePasskeyRenameViewModelTest {
       assertEquals(UserProfilePasskeyRenameViewModel.State.Idle, awaitItem())
 
       viewModel.renamePasskey(passkeyId = "passkey_123", newName = "Work laptop")
+      assertEquals(UserProfilePasskeyRenameViewModel.State.Loading, awaitItem())
       assertEquals(UserProfilePasskeyRenameViewModel.State.Success, awaitItem())
 
       viewModel.resetState()
       assertEquals(UserProfilePasskeyRenameViewModel.State.Idle, awaitItem())
+    }
+  }
+
+  @Test
+  fun `rename failure enters Loading first and reports the error`() = runTest {
+    val passkey = mockk<Passkey>()
+    val user = mockk<User>()
+    every { passkey.id } returns "passkey_123"
+    every { user.passkeys } returns listOf(passkey)
+    every { Clerk.user } returns user
+    val error = ClerkErrorResponse(errors = listOf(Error(longMessage = "fail")))
+    coEvery { passkey.update(name = "Work laptop") } returns ClerkResult.Failure(error)
+
+    val viewModel = UserProfilePasskeyRenameViewModel()
+    viewModel.state.test {
+      assertEquals(UserProfilePasskeyRenameViewModel.State.Idle, awaitItem())
+
+      viewModel.renamePasskey(passkeyId = "passkey_123", newName = "Work laptop")
+      assertEquals(UserProfilePasskeyRenameViewModel.State.Loading, awaitItem())
+      assertEquals(
+        UserProfilePasskeyRenameViewModel.State.Error("Failed to rename passkey: fail"),
+        awaitItem(),
+      )
+    }
+  }
+
+  @Test
+  fun `renaming an unknown passkey does not stay in Loading`() = runTest {
+    val user = mockk<User>()
+    every { user.passkeys } returns emptyList()
+    every { Clerk.user } returns user
+
+    val viewModel = UserProfilePasskeyRenameViewModel()
+    viewModel.state.test {
+      assertEquals(UserProfilePasskeyRenameViewModel.State.Idle, awaitItem())
+
+      viewModel.renamePasskey(passkeyId = "passkey_123", newName = "Work laptop")
+      assertEquals(UserProfilePasskeyRenameViewModel.State.Loading, awaitItem())
+      assertEquals(UserProfilePasskeyRenameViewModel.State.Error("Passkey not found"), awaitItem())
     }
   }
 }
