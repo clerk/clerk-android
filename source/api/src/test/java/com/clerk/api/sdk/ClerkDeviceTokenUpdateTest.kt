@@ -693,6 +693,8 @@ class ClerkDeviceTokenUpdateTest {
     Clerk.clearSessionAndUserState()
     Clerk.updateClient(Client())
     Clerk.updateEnvironment(testEnvironment())
+    SessionTokenFetcher.shared.reset()
+    SessionTokenFetcher.shared.clearSignedOutSessions()
   }
 
   @Suppress("UNCHECKED_CAST")
