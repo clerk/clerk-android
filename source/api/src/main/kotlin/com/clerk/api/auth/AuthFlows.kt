@@ -43,8 +43,15 @@ internal suspend fun Auth.createSignIn(
   }
 }
 
-private suspend fun postSignIn(params: Map<String, String>) =
-  ClerkApi.signIn.createSignIn(params + ("locale" to Clerk.locale.value.orEmpty()))
+/**
+ * Creates a sign-in from raw fields, adding the current locale. Unlike the deprecated public
+ * `SignIn.create(Map)`, which sends the map as given, this always sends `locale`.
+ */
+internal suspend fun Auth.postSignIn(
+  fields: Map<String, String>
+): ClerkResult<SignIn, ClerkErrorResponse> = reportingFailures {
+  ClerkApi.signIn.createSignIn(fields + ("locale" to Clerk.locale.value.orEmpty()))
+}
 
 /**
  * Starts an OAuth or Enterprise SSO sign-in redirect. Backs `Clerk.auth.signInWithOAuth`,
@@ -88,7 +95,7 @@ internal suspend fun Auth.createSignUp(
 }
 
 /**
- * Creates a sign-up from raw fields, adding the current locale. Unlike the public
+ * Creates a sign-up from raw fields, adding the current locale. Unlike the deprecated public
  * `SignUp.create(Map)`, which sends the map as given, this always sends `locale`.
  */
 internal suspend fun Auth.postSignUp(
