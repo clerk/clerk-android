@@ -13,7 +13,7 @@ A signed-in user opens their profile from UserButton, sees their own account, an
 
 ## How to get to it (user POV)
 
-- Tap the avatar UserButton on the signed-in home screen.
+- Tap the avatar UserButton on the signed-in home screen. System back on the profile's first screen closes the profile and shows the home again (`handleUserProfileBack` in `UserProfileView.kt`). No committed spec presses it.
 - Tap `Sign out` on the home screen, or the `Sign out` row in the profile.
 - Open the profile, tap `Security`, tap `Delete account`, type `DELETE`, and tap `Delete account` in the sheet.
 
