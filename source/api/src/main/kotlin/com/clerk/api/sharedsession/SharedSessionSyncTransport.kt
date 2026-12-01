@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import com.clerk.api.log.ClerkLogger
+import com.clerk.api.network.serialization.decodeFailureSummary
 import com.clerk.api.storage.StorageHelper
 import com.clerk.api.storage.StorageKey
 
@@ -117,13 +118,15 @@ internal class ContentProviderSharedSessionSyncTransport(context: Context) :
       }
   }
     .onFailure { error ->
-      ClerkLogger.w("Failed to read shared Clerk state from $uri: ${error.message}")
+      ClerkLogger.w("Failed to read shared Clerk state from $uri: ${error.decodeFailureSummary()}")
     }
     .getOrNull()
 
   private fun String.decodeSnapshot(): SharedSessionSyncSnapshot? = runCatching {
     SharedSessionSyncSnapshot.decode(this)
   }
-    .onFailure { error -> ClerkLogger.w("Failed to decode shared Clerk state: ${error.message}") }
+    .onFailure { error ->
+      ClerkLogger.w("Failed to decode shared Clerk state: ${error.decodeFailureSummary()}")
+    }
     .getOrNull()
 }
