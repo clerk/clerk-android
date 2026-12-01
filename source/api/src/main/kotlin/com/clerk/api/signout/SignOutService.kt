@@ -57,7 +57,10 @@ internal object SignOutService {
         RestoreCredentials.clearSilently()
         if (
           !serverSignedOut &&
-            StorageHelper.compareAndSetDeviceToken(expected = requestDeviceToken, value = null)
+            StorageHelper.compareAndSetDeviceToken(
+              expected = manualClientSyncRequest.deviceTokenAfterResponse(requestDeviceToken),
+              value = null,
+            )
         ) {
           signedOutOnDevice = true
           Clerk.stateStore.applyClient(Client()) { replaced ->

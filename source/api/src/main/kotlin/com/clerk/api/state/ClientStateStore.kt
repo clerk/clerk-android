@@ -201,13 +201,18 @@ internal class ClientStateStore(
   }
 
   fun removeInvalidatedSession(sessionId: String): Boolean {
+    var hasClient = false
     val commit =
       synchronized(lock) {
         invalidatedSessionIds += sessionId
-        state.clientOrEmptyAfterReset?.let(::commitLocalLocked)
-      } ?: return false
-    dispatch(commit)
-    return true
+        val client = state.clientOrEmptyAfterReset
+        hasClient = client != null
+        client
+          ?.takeIf { it.sessions.any { session -> session.id == sessionId } }
+          ?.let(::commitLocalLocked)
+      }
+    commit?.let(::dispatch)
+    return hasClient
   }
 
   fun replaceClient(client: Client, serverFetchAtMillis: Long) {
