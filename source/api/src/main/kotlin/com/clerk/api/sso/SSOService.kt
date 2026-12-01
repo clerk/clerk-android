@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.core.net.toUri
 import com.clerk.api.Clerk
+import com.clerk.api.auth.postSignIn
 import com.clerk.api.auth.postSignUp
 import com.clerk.api.auth.reportingFailures
 import com.clerk.api.auth.types.Strategy
@@ -76,11 +77,10 @@ internal object SSOService {
         )
 
     val initialResult =
-      SignIn.create(
+      Clerk.auth.postSignIn(
         buildMap {
           put("strategy", resolvedStrategy)
           put("redirect_url", redirectUrl)
-          put("locale", Clerk.locale.value.orEmpty())
           identifier?.let { put("identifier", it) }
           emailAddress?.let { put("email_address", it) }
         }
@@ -164,7 +164,6 @@ internal object SSOService {
       put("redirect_url", RedirectState.withState(redirectUrl, state))
     }
     val signUpFields = buildMap {
-      put("locale", Clerk.locale.value.orEmpty())
       identifier?.let { put("identifier", it) }
       emailAddress?.let { put("email_address", it) }
       legalAccepted?.let { put(LEGAL_ACCEPTED, it.toString()) }
@@ -174,9 +173,9 @@ internal object SSOService {
     // FAPI reads enterprise_connection_id when updating a sign-up, not when creating one.
     val initialResult =
       if (enterpriseConnectionId == null) {
-        SignUp.create(signUpFields + redirectFields)
+        Clerk.auth.postSignUp(signUpFields + redirectFields)
       } else {
-        SignUp.create(signUpFields).suspendingFlatMap { created ->
+        Clerk.auth.postSignUp(signUpFields).suspendingFlatMap { created ->
           Clerk.auth.reportingFailures {
             ClerkApi.signUp.updateSignUp(
               created.id,

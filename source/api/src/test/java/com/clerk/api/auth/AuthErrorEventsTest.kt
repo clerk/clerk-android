@@ -115,7 +115,7 @@ class AuthErrorEventsTest {
     runTest {
       val events = collect(Clerk.auth.events)
 
-      // SSOService creates the sign-in through SignIn.create, itself a reporting entry point.
+      // SSOService creates the sign-in through Auth.postSignIn, itself a reporting entry point.
       SignIn.authenticateWithRedirect(
         SignIn.AuthenticateWithRedirectParams.OAuth(provider = OAuthProvider.GOOGLE)
       )
