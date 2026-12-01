@@ -40,10 +40,12 @@ class AndroidTelemetryEventThrottlerTest {
 
   @Test
   fun forgetsAnEventOnceItsTtlHasPassed() = runBlocking {
-    val throttler = AndroidTelemetryEventThrottler(context, cacheTtlMillis = 1L)
+    val ttlMillis = 1L
+    val throttler = AndroidTelemetryEventThrottler(context, cacheTtlMillis = ttlMillis)
 
     assertFalse(throttler.isEventThrottled(event("expiring")))
-    Thread.sleep(5L)
+    val recordedBy = System.currentTimeMillis()
+    while (System.currentTimeMillis() - recordedBy <= ttlMillis) Thread.sleep(1L)
     assertFalse(throttler.isEventThrottled(event("expiring")))
   }
 
