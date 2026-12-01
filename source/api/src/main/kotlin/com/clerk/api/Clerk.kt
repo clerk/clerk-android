@@ -829,6 +829,9 @@ public object Clerk {
    * client, initializes local storage, and begins the authentication state setup. Observe
    * [isInitialized] to know when the SDK is ready.
    *
+   * Only the first call configures the SDK. A later call while Clerk is configured keeps the first
+   * publishable key and logs a warning. Use [switchConfiguration] to change the key.
+   *
    * @param context The application context used for initialization and storage setup.
    * @param publishableKey The publishable key from your Clerk Dashboard that connects your app to
    *   Clerk. This key should be in the format `pk_test_...` or `pk_live_...`.
@@ -844,13 +847,17 @@ public object Clerk {
    * This method must be called before using any other Clerk functionality. It configures the API
    * client, initializes local storage, and begins the authentication state setup.
    *
+   * Only the first call configures the SDK. A later call while Clerk is configured keeps the first
+   * publishable key and [options], logs a warning, and applies only a non-null [theme]. Use
+   * [switchConfiguration] to change the key or options.
+   *
    * @param context The application context used for initialization and storage setup.
    * @param publishableKey The publishable key from your Clerk Dashboard that connects your app to
    *   Clerk. This key should be in the format `pk_test_...` or `pk_live_...`.
    * @param options Optional configuration for enabling extra functionality. See
-   *   [ClerkConfigurationOptions] for details.
+   *   [ClerkConfigurationOptions] for details. Ignored once Clerk is configured.
    * @param theme Optional theme to customize the appearance of Clerk UI components. See
-   *   [ClerkTheme] for details.
+   *   [ClerkTheme] for details. Applied on every call that passes one.
    * @throws IllegalArgumentException if the publishable key format is invalid, or if
    *   [ClerkConfigurationOptions.proxyUrl] is not an https URL with a host and no credentials,
    *   query or fragment.
@@ -863,6 +870,7 @@ public object Clerk {
   ) {
     if (configurationManager.isConfigured()) {
       context.findActivityOrNull()?.let { currentActivity = WeakReference(it) }
+      theme?.let { customTheme = it }
       configurationManager.configure(
         context = context,
         publishableKey = publishableKey,
