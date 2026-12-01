@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,7 +59,8 @@ private fun UserProfileUpdateProfileViewImpl(
   val userProfileState = LocalUserProfileState.current
   val user by Clerk.userFlow.collectAsStateWithLifecycle()
   val state by viewModel.state.collectAsState()
-  val errorMessage = (state as? UpdateProfileViewModel.State.Error)?.message
+  val shownState = state
+  val errorMessage = errorMessage(shownState)
   LaunchedEffect(state) {
     if (state is UpdateProfileViewModel.State.Success) {
       userProfileState.navigateBack()
@@ -85,7 +87,7 @@ private fun UserProfileUpdateProfileViewImpl(
       horizontalPadding = dp0,
       onBackPressed = { userProfileState.navigateBack() },
       errorMessage = errorMessage,
-      onErrorShown = { errorMessage?.let(viewModel::clearError) },
+      onErrorShown = { viewModel.clearError(shownState) },
       content = {
         Box(modifier = Modifier.fillMaxWidth()) {
           AvatarView(
@@ -113,6 +115,16 @@ private fun UserProfileUpdateProfileViewImpl(
     )
   }
 }
+
+@Composable
+@ReadOnlyComposable
+private fun errorMessage(state: UpdateProfileViewModel.State): String? =
+  when (state) {
+    is UpdateProfileViewModel.State.Error -> state.message
+    UpdateProfileViewModel.State.ImageUnreadable ->
+      stringResource(R.string.failed_to_read_the_selected_image)
+    else -> null
+  }
 
 @Composable
 private fun createLaunchers(

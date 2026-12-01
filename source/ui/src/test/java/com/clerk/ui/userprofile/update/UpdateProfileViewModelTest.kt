@@ -191,10 +191,7 @@ class UpdateProfileViewModelTest {
       assertEquals(UpdateProfileViewModel.State.Idle, awaitItem())
       viewModel.uploadProfileImage(contentResolver, cacheDir, uri)
       assertEquals(UpdateProfileViewModel.State.Loading, awaitItem())
-      assertEquals(
-        UpdateProfileViewModel.State.Error("Failed to read the selected image"),
-        awaitItem(),
-      )
+      assertEquals(UpdateProfileViewModel.State.ImageUnreadable, awaitItem())
     }
     assertEquals(emptyList(), cacheDir.listFiles().orEmpty().toList())
     coVerify(exactly = 0) { user.setProfileImage(any()) }
@@ -235,10 +232,7 @@ class UpdateProfileViewModelTest {
       assertEquals(UpdateProfileViewModel.State.Idle, awaitItem())
       viewModel.uploadProfileImage(contentResolver, createTempDirectory().toFile(), uri)
       assertEquals(UpdateProfileViewModel.State.Loading, awaitItem())
-      assertEquals(
-        UpdateProfileViewModel.State.Error("Failed to read the selected image"),
-        awaitItem(),
-      )
+      assertEquals(UpdateProfileViewModel.State.ImageUnreadable, awaitItem())
     }
     coVerify(exactly = 0) { user.setProfileImage(any()) }
   }
@@ -256,7 +250,7 @@ class UpdateProfileViewModelTest {
       assertEquals(UpdateProfileViewModel.State.Idle, awaitItem())
       viewModel.uploadProfileImage(contentResolver, createTempDirectory().toFile(), uri)
       assertEquals(UpdateProfileViewModel.State.Loading, awaitItem())
-      assertTrue(awaitItem() is UpdateProfileViewModel.State.Error)
+      assertEquals(UpdateProfileViewModel.State.ImageUnreadable, awaitItem())
     }
     coVerify(exactly = 0) { user.setProfileImage(any()) }
   }
@@ -280,6 +274,26 @@ class UpdateProfileViewModelTest {
 
     assertEquals(emptyList(), cacheDir.listFiles().orEmpty().toList())
     coVerify(exactly = 0) { user.setProfileImage(any()) }
+  }
+
+  @Test
+  fun clearError_afterTheUnreadableImageWasShown_returnsToIdle() = runTest {
+    val user = mockk<User>()
+    every { Clerk.user } returns user
+    val uri = mockk<Uri>()
+    val contentResolver = mockk<ContentResolver>()
+    every { contentResolver.openInputStream(uri) } returns null
+
+    val viewModel = UpdateProfileViewModel(ioDispatcher = StandardTestDispatcher(testScheduler))
+    viewModel.uploadProfileImage(contentResolver, createTempDirectory().toFile(), uri)
+    advanceUntilIdle()
+    assertEquals(UpdateProfileViewModel.State.ImageUnreadable, viewModel.state.value)
+
+    viewModel.clearError(UpdateProfileViewModel.State.Error("stale"))
+    assertEquals(UpdateProfileViewModel.State.ImageUnreadable, viewModel.state.value)
+
+    viewModel.clearError(UpdateProfileViewModel.State.ImageUnreadable)
+    assertEquals(UpdateProfileViewModel.State.Idle, viewModel.state.value)
   }
 
   @Test

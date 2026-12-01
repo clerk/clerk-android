@@ -161,6 +161,7 @@
     <string name="you_can_change_the_passkey_name">Μπορείτε να αλλάξετε το όνομα του κλειδιού πρόσβασης για να το βρείτε πιο εύκολα</string>
     <string name="name_of_passkey">Όνομα κλειδιού πρόσβασης</string>
     <string name="passkey_not_found">Το κλειδί πρόσβασης δεν βρέθηκε</string>
+    <string name="failed_to_read_the_selected_image">Δεν ήταν δυνατή η ανάγνωση της επιλεγμένης εικόνας</string>
     <string name="choose_how_you_d_like_to_receive_your_two_step_verification_code">Επιλέξτε πώς θέλετε να λάβετε τον κωδικό επαλήθευσης δύο βημάτων.</string>
     <string name="authenticator_application">Εφαρμογή επαλήθευσης</string>
     <string name="sms_code">Κωδικός SMS</string>

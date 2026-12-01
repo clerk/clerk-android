@@ -71,7 +71,7 @@ internal class UpdateProfileViewModel(
           withContext(ioDispatcher) { copy = copyImageToCache(contentResolver, cacheDir, uri) }
           val file = copy
           if (file == null) {
-            _state.value = State.Error("Failed to read the selected image")
+            _state.value = State.ImageUnreadable
           } else {
             uploadProfileImage(user, file)
           }
@@ -139,11 +139,12 @@ internal class UpdateProfileViewModel(
     _state.value = State.Idle
   }
 
-  fun clearError(shownMessage: String) {
-    _state.update { current ->
-      if (current is State.Error && current.message == shownMessage) State.Idle else current
-    }
+  fun clearError(shown: State) {
+    _state.update { current -> if (current == shown && current.isError) State.Idle else current }
   }
+
+  private val State.isError: Boolean
+    get() = this is State.Error || this == State.ImageUnreadable
 
   private fun createTempDirectory(cacheDir: File): File? =
     try {
@@ -166,6 +167,8 @@ internal class UpdateProfileViewModel(
     data object Loading : State
 
     data object Success : State
+
+    data object ImageUnreadable : State
 
     data class Error(val message: String) : State
   }

@@ -257,6 +257,7 @@
     <string name="you_can_change_the_passkey_name">Змініть назву ключа доступу, щоб його було легше знайти</string>
     <string name="name_of_passkey">Назва ключа доступу</string>
     <string name="passkey_not_found">Ключ доступу не знайдено</string>
+    <string name="failed_to_read_the_selected_image">Не вдалося прочитати вибране зображення</string>
     <string name="choose_how_you_d_like_to_receive_your_two_step_verification_code">Виберіть, як ви хочете отримувати код двоетапної перевірки.</string>
     <string name="authenticator_application">Застосунок автентифікації</string>
     <string name="sms_code">SMS-код</string>
