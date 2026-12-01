@@ -3,6 +3,7 @@ package com.clerk.api.magiclink
 import android.net.Uri
 import com.clerk.api.network.serialization.ClerkResult
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,6 +41,17 @@ class MagicLinkDeepLinkParserTest {
 
     val result = parseMagicLinkCallback(uri)
 
+    assertTrue(result is ClerkResult.Failure)
+    val reason = (result as ClerkResult.Failure).error?.reasonCode
+    assertEquals(NativeMagicLinkReason.MISSING_FLOW_ID.code, reason)
+  }
+
+  @Test
+  fun `an opaque uri is not a magic link and parses to a missing flow id`() {
+    val uri = Uri.parse("mailto:someone@example.com?flow_id=flow_123&approval_token=tok")
+
+    assertFalse(canHandleNativeMagicLink(uri))
+    val result = parseMagicLinkCallback(uri)
     assertTrue(result is ClerkResult.Failure)
     val reason = (result as ClerkResult.Failure).error?.reasonCode
     assertEquals(NativeMagicLinkReason.MISSING_FLOW_ID.code, reason)

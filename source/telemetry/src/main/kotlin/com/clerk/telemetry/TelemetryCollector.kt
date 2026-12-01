@@ -28,13 +28,15 @@ import okhttp3.RequestBody.Companion.toRequestBody
 private const val DEFAULT_ENDPOINT_BASE_URL = "https://clerk-telemetry.com"
 
 public class TelemetryCollector
-private constructor(
+internal constructor(
   options: TelemetryCollectorOptions,
   private val transport: TelemetryTransport,
   private val environment: TelemetryEnvironment,
   private val throttler: TelemetryEventThrottler,
   private val json: Json,
   private val endpointBaseUrl: String,
+  private val random: () -> Double = { Random.nextDouble(0.0, 1.0) },
+  private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
 
   /**
@@ -104,7 +106,6 @@ private constructor(
 
   private val metadata = Metadata(sdk = environment.sdkName, sdkVersion = environment.sdkVersion)
 
-  private val scope = CoroutineScope(SupervisorJob())
   private val mutex = Mutex()
   private val buffer = mutableListOf<TelemetryEvent>()
   private var flushJobActive = false
@@ -116,12 +117,7 @@ private constructor(
   public suspend fun record(raw: TelemetryEventRaw) {
     val prepared = preparePayload(raw.event, raw.payload)
     val recordResult = shouldRecord(prepared, raw.eventSamplingRate)
-
-    // TODO hook into your logger if you want parity with ClerkLogger.debug
-    if (!recordResult.shouldRecord) {
-      // e.g. log "[telemetry][skipped - ${recordResult.reason}] ${prepared.event}"
-      return
-    }
+    if (!recordResult.shouldRecord) return
 
     mutex.withLock { buffer += prepared }
 
@@ -165,7 +161,7 @@ private constructor(
       return RecordResult(true, "throttling disabled")
     }
 
-    val seed = Random.nextDouble(0.0, 1.0)
+    val seed = random()
     val globalOk = seed <= config.samplingRate
     val eventOk = eventSamplingRate?.let { seed <= it } ?: true
 

@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -130,6 +131,12 @@ internal class UpdateProfileViewModel(
 
   fun reset() {
     _state.value = State.Idle
+  }
+
+  fun clearError(shownMessage: String) {
+    _state.update { current ->
+      if (current is State.Error && current.message == shownMessage) State.Idle else current
+    }
   }
 
   private fun createTempDirectory(cacheDir: File): File? =

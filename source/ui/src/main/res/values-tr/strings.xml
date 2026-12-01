@@ -256,6 +256,7 @@
     <string name="rename_passkey">Geçiş anahtarını yeniden adlandır</string>
     <string name="you_can_change_the_passkey_name">Daha kolay bulmak için geçiş anahtarının adını değiştirebilirsiniz</string>
     <string name="name_of_passkey">Geçiş anahtarının adı</string>
+    <string name="passkey_not_found">Geçiş anahtarı bulunamadı</string>
     <string name="choose_how_you_d_like_to_receive_your_two_step_verification_code">İki adımlı doğrulama kodunuzu nasıl almak istediğinizi seçin.</string>
     <string name="authenticator_application">Kimlik doğrulama uygulaması</string>
     <string name="sms_code">SMS kodu</string>

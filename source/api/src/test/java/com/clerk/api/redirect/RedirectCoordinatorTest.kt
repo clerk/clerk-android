@@ -371,6 +371,23 @@ class RedirectCoordinatorTest {
   }
 
   @Test
+  fun `an opaque uri is not handled, with or without a pending flow`() = runBlocking {
+    val mailLink = Uri.parse("mailto:someone@example.com")
+
+    assertFalse(Clerk.auth.handle(mailLink))
+
+    val pending = startSso(EXTERNAL_URL_A, state = STATE)
+
+    assertFalse(withTimeout(TIMEOUT_MS) { Clerk.auth.handle(mailLink) })
+    assertFalse(withTimeout(TIMEOUT_MS) { Clerk.auth.handle(Uri.parse("tel:5550100")) })
+
+    assertFalse(pending.isCompleted)
+    assertEquals(0, completeCalls.get())
+    RedirectCoordinator.cancelPending()
+    assertTrue(withTimeout(TIMEOUT_MS) { pending.await() } is ClerkResult.Failure)
+  }
+
+  @Test
   fun `the app's own deep link is not handled while a flow is pending`() = runBlocking {
     val pending = startSso(EXTERNAL_URL_A, state = STATE)
 
