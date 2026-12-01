@@ -161,6 +161,7 @@
     <string name="you_can_change_the_passkey_name">パスキーの名前を変更して、見つけやすくすることができます</string>
     <string name="name_of_passkey">パスキーの名前</string>
     <string name="passkey_not_found">パスキーが見つかりません</string>
+    <string name="failed_to_read_the_selected_image">選択した画像を読み込めませんでした</string>
     <string name="choose_how_you_d_like_to_receive_your_two_step_verification_code">二段階認証コードの受信方法を選択してください。</string>
     <string name="authenticator_application">認証アプリ</string>
     <string name="sms_code">SMSコード</string>

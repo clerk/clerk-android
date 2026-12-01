@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,7 +59,8 @@ private fun UserProfileUpdateProfileViewImpl(
   val userProfileState = LocalUserProfileState.current
   val user by Clerk.userFlow.collectAsStateWithLifecycle()
   val state by viewModel.state.collectAsState()
-  val errorMessage = (state as? UpdateProfileViewModel.State.Error)?.message
+  val shownState = state
+  val errorMessage = errorMessage(shownState)
   LaunchedEffect(state) {
     if (state is UpdateProfileViewModel.State.Success) {
       userProfileState.navigateBack()
@@ -69,7 +71,13 @@ private fun UserProfileUpdateProfileViewImpl(
   val context = LocalContext.current
 
   val (takePhotoLauncher, pickPhotoLauncher) =
-    createLaunchers(context, onUploadProfileImage = viewModel::uploadProfileImage)
+    createLaunchers(
+      context,
+      onUploadProfileImage = viewModel::uploadProfileImage,
+      onUploadProfileImageUri = { uri ->
+        viewModel.uploadProfileImage(context.contentResolver, context.cacheDir, uri)
+      },
+    )
 
   ClerkMaterialTheme {
     ClerkThemedProfileScaffold(
@@ -79,7 +87,7 @@ private fun UserProfileUpdateProfileViewImpl(
       horizontalPadding = dp0,
       onBackPressed = { userProfileState.navigateBack() },
       errorMessage = errorMessage,
-      onErrorShown = { errorMessage?.let(viewModel::clearError) },
+      onErrorShown = { viewModel.clearError(shownState) },
       content = {
         Box(modifier = Modifier.fillMaxWidth()) {
           AvatarView(
@@ -109,9 +117,20 @@ private fun UserProfileUpdateProfileViewImpl(
 }
 
 @Composable
+@ReadOnlyComposable
+private fun errorMessage(state: UpdateProfileViewModel.State): String? =
+  when (state) {
+    is UpdateProfileViewModel.State.Error -> state.message
+    UpdateProfileViewModel.State.ImageUnreadable ->
+      stringResource(R.string.failed_to_read_the_selected_image)
+    else -> null
+  }
+
+@Composable
 private fun createLaunchers(
   context: Context,
   onUploadProfileImage: (File) -> Unit,
+  onUploadProfileImageUri: (Uri) -> Unit,
 ): Pair<
   ManagedActivityResultLauncher<Void?, Bitmap?>,
   ManagedActivityResultLauncher<PickVisualMediaRequest, Uri?>,
@@ -127,8 +146,7 @@ private fun createLaunchers(
   val pickPhotoLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
       if (uri != null) {
-        val file = createImageFileFromUri(context, uri)
-        onUploadProfileImage(file)
+        onUploadProfileImageUri(uri)
       }
     }
   return Pair(takePhotoLauncher, pickPhotoLauncher)
@@ -196,15 +214,5 @@ private fun createImageFileFromBitmap(directory: String, bitmap: Bitmap): File {
   val fileOutputStream = FileOutputStream(file)
   bitmap.compress(CompressFormat.PNG, IMAGE_COMPRESSION, fileOutputStream)
   fileOutputStream.close()
-  return file
-}
-
-private fun createImageFileFromUri(context: android.content.Context, uri: android.net.Uri): File {
-  val file = File(context.cacheDir, "image.png")
-  val inputStream = context.contentResolver.openInputStream(uri)
-  val fileOutputStream = FileOutputStream(file)
-  inputStream!!.copyTo(fileOutputStream)
-  fileOutputStream.close()
-  inputStream.close()
   return file
 }

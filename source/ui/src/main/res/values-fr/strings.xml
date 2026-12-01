@@ -161,6 +161,7 @@
     <string name="you_can_change_the_passkey_name">Vous pouvez changer le nom de la clé d\'accès pour la trouver plus facilement</string>
     <string name="name_of_passkey">Nom de la clé d\'accès</string>
     <string name="passkey_not_found">Clé d\'accès introuvable</string>
+    <string name="failed_to_read_the_selected_image">Impossible de lire l\'image sélectionnée</string>
     <string name="choose_how_you_d_like_to_receive_your_two_step_verification_code">Choisissez comment vous souhaitez recevoir votre code de vérification en deux étapes.</string>
     <string name="authenticator_application">Application d\'authentification</string>
     <string name="sms_code">Code SMS</string>
