@@ -394,7 +394,16 @@ internal class ConfigurationManager(
     if (validationError != null) return validationError
 
     ensureStorageInitialized()
-    StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, deviceToken)
+    val previousDeviceToken = StorageHelper.loadValue(StorageKey.DEVICE_TOKEN)
+    if (previousDeviceToken != deviceToken) {
+      val targetsDifferentClient =
+        deviceTokenTargetsDifferentClient(previous = previousDeviceToken, next = deviceToken)
+      fenceClientResponsesAfterSharedDeviceTokenChange()
+      StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, deviceToken)
+      if (targetsDifferentClient) {
+        resetClientStateForDeviceTokenChange()
+      }
+    }
 
     return refreshClientAndEnvironment(
       attempt = currentRefreshAttempt(),
@@ -890,7 +899,11 @@ private fun deviceTokenClientId(token: String?): String? =
 
 /** Drops client, session and token caches that belonged to the previous device token. */
 private fun resetClientStateForDeviceTokenChange() {
-  Clerk.updateClient(Client())
+  val previousSessionIds = mutableSetOf<String>()
+  Clerk.stateStore.applyClient(Client()) { replaced ->
+    previousSessionIds += replaced?.sessions.orEmpty().map { it.id }
+    SessionTokenFetcher.shared.fenceSignedOutSessions(previousSessionIds)
+  }
   Clerk.clearSessionAndUserState()
-  SessionTokenFetcher.shared.reset()
+  SessionTokenFetcher.shared.signOut(previousSessionIds)
 }

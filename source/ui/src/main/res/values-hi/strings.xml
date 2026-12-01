@@ -160,6 +160,8 @@
     <string name="rename_passkey">पासकी का नाम बदलें</string>
     <string name="you_can_change_the_passkey_name">आप इसे आसानी से खोजने के लिए पासकी का नाम बदल सकते हैं</string>
     <string name="name_of_passkey">पासकी का नाम</string>
+    <string name="passkey_not_found">पासकी नहीं मिली</string>
+    <string name="failed_to_read_the_selected_image">चयनित छवि पढ़ी नहीं जा सकी</string>
     <string name="choose_how_you_d_like_to_receive_your_two_step_verification_code">चुनें कि आप अपना दो-चरणीय सत्यापन कोड कैसे प्राप्त करना चाहते हैं।</string>
     <string name="authenticator_application">प्रमाणक ऐप</string>
     <string name="sms_code">SMS कोड</string>

@@ -135,10 +135,12 @@ private fun SignUpCollectFieldViewImpl(
         ClerkTextButton(
           text = stringResource(R.string.skip),
           onClick = {
-            authState.setToStepForStatus(
-              signUp = Clerk.auth.currentSignUp!!,
-              onAuthComplete = onAuthComplete,
-            )
+            val signUp = Clerk.auth.currentSignUp
+            if (signUp == null) {
+              authState.clearBackStack()
+            } else {
+              authState.setToStepForStatus(signUp = signUp, onAuthComplete = onAuthComplete)
+            }
           },
         )
       }
