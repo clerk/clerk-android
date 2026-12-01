@@ -199,6 +199,7 @@ internal object RedirectCoordinator {
   }
 
   fun isCallbackIntentData(uri: Uri): Boolean {
+    if (!uri.isHierarchical) return false
     val hostedAuth = current() as? PendingRedirect.HostedAuth
     return hostedAuth?.let { uri.matchesHostedAuthRedirectUrl(it.redirectUrl) } == true ||
       uri.isClerkScheme() ||
