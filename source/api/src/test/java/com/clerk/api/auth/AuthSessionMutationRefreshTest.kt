@@ -36,6 +36,7 @@ class AuthSessionMutationRefreshTest {
     Clerk.updateClient(Client())
     SessionTokenFetcher.shared.reset()
     SessionTokenFetcher.shared.clearSignedOutSessions()
+    Clerk.stateStore.reset()
   }
 
   @Test
