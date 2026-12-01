@@ -5,12 +5,13 @@ A new user enters a test email or a test phone number, gives what the instance s
 ## Sub-features
 
 - `complete` reaches the password step for a new test email, sets the run password, types `424242` on the code screen, and lands signed in.
-- `complete-from-home` does the same in the AuthView that the home's `Sign in` button opens, and that AuthView closes itself.
+- `complete-from-home` does the same in the AuthView that the home's `Sign in` button opens, and the home closes that AuthView when the sign-up completes (`MainActivity.kt`, `onAuthComplete`).
 - `phone` starts with a phone number, gives the email and the password that the standard settings require, verifies the email and then the phone with `424242`, and lands signed in.
 
 ## How to get to it (user POV)
 
 - Open AuthView in sign-up mode, type an email, tap Continue, type a password, tap Continue, then type the code.
+- AuthView in `signInOrUp` mode, which a launch with no `authMode` gets, also signs up an address that no user has. Its sign-in fails with `form_identifier_not_found`, so AuthView signs up with the address instead and shows the same password screen (`AuthStartViewModel.kt`, `signIn` with `withSignUp = true`). `auth-start` and `sign-in-phone-code/complete` launch in that mode, but none types an address that no user has, so no committed spec drives this sign-up.
 - For a phone sign-up, tap `Use phone number` on the start screen, type the number, and tap Continue. Type an email, tap Continue, type a password, tap Continue, then type the emailed code and the SMS code.
 
 ## Driving it with verify

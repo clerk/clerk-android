@@ -25,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import com.clerk.api.Clerk
 import com.clerk.api.ui.ClerkDesign
@@ -153,7 +155,7 @@ private fun RowScope.TopBarWithLogo(
   logoContent?.invoke()
   Spacer(Modifier.weight(1f))
   if (hasBackButton) {
-    IconButton(onClick = {}) {}
+    Spacer(Modifier.size(dp48))
   }
 }
 
@@ -175,6 +177,7 @@ private fun TopBarTitle(title: String?) {
   title?.let {
     Text(
       text = it,
+      modifier = Modifier.semantics { heading() },
       style = ClerkMaterialTheme.typography.titleLarge.withMediumWeight(),
       color = ClerkMaterialTheme.colors.foreground,
     )

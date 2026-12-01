@@ -24,7 +24,6 @@ import com.clerk.api.network.ClerkApi
 import com.clerk.api.network.api.SET_ACTIVE_INTENT_SELECT_ORG
 import com.clerk.api.network.middleware.ManualClientSyncRequest
 import com.clerk.api.network.model.client.Client
-import com.clerk.api.network.model.client.withoutSession
 import com.clerk.api.network.model.error.ClerkErrorResponse
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.network.serialization.errorMessage
@@ -894,7 +893,7 @@ public class Auth internal constructor() {
   }
 
   private fun removeSessionLocally(sessionId: String) {
-    Clerk.mutateClient { client -> client.withoutSession(sessionId) }
+    Clerk.stateStore.removeInvalidatedSession(sessionId)
   }
 
   private suspend fun refreshClientAfterSessionMutation(

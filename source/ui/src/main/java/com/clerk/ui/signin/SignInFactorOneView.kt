@@ -6,11 +6,12 @@ import com.clerk.api.Clerk
 import com.clerk.api.auth.types.Strategy
 import com.clerk.api.network.model.factor.Factor
 import com.clerk.api.network.model.factor.isResetFactor
-import com.clerk.api.signin.startingFirstFactor
 import com.clerk.api.ui.ClerkTheme
 import com.clerk.ui.auth.PreviewAuthStateProvider
 import com.clerk.ui.auth.SignInFactorScreen
 import com.clerk.ui.auth.firstFactorScreen
+import com.clerk.ui.auth.startingFirstFactorPreferring
+import com.clerk.ui.core.composition.LocalAuthState
 import com.clerk.ui.signin.code.SignInFactorCodeView
 import com.clerk.ui.signin.emaillink.SignInFactorOneEmailLinkView
 import com.clerk.ui.signin.help.SignInGetHelpView
@@ -25,7 +26,7 @@ internal fun SignInFactorOneView(
   clerkTheme: ClerkTheme? = null,
   onAuthComplete: () -> Unit,
 ) {
-  val effectiveFactor = resolveFirstFactor(factor)
+  val effectiveFactor = resolveFirstFactor(factor, LocalAuthState.current.preferredEmailStrategy)
   ClerkThemeOverrideProvider(clerkTheme) {
     ClerkMaterialTheme {
       when (firstFactorScreen(effectiveFactor.strategyType)) {
@@ -44,7 +45,10 @@ internal fun SignInFactorOneView(
   }
 }
 
-internal fun resolveFirstFactor(fallback: Factor): Factor {
+internal fun resolveFirstFactor(
+  fallback: Factor,
+  preferredEmailStrategy: Strategy? = null,
+): Factor {
   if (fallback.isResetFactor()) return fallback
 
   val currentSignIn = Clerk.auth.currentSignIn
@@ -63,7 +67,10 @@ internal fun resolveFirstFactor(fallback: Factor): Factor {
     fallback
   } else {
     if (fallbackIsSupported) fallback
-    else preparedFactor ?: currentSignIn.startingFirstFactor ?: fallback
+    else
+      preparedFactor
+        ?: currentSignIn.startingFirstFactorPreferring(preferredEmailStrategy)
+        ?: fallback
   }
 }
 

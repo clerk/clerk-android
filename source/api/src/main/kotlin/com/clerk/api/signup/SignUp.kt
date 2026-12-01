@@ -508,10 +508,19 @@ public data class SignUp(
     /**
      * Creates a new sign-up with raw parameters.
      *
+     * The map is posted as given: no `locale` is added.
+     *
      * @param params The parameters for creating the sign-up as a map.
      * @return A [ClerkResult] containing either the created [SignUp] object or a
      *   [ClerkErrorResponse].
      */
+    @Deprecated(
+      message =
+        "Use the Clerk.auth method for your strategy: signUp { }, signUpWithTicket() or " +
+          "signUpWithIdToken(). This overload posts the map as given, without the locale, and " +
+          "will be removed in the next major version.",
+      level = DeprecationLevel.WARNING,
+    )
     public suspend fun create(
       params: Map<String, String>
     ): ClerkResult<SignUp, ClerkErrorResponse> {
