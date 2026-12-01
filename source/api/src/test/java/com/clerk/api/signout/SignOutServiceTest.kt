@@ -192,6 +192,7 @@ class SignOutServiceTest {
         }
 
       SignOutService.signOut()
+      assertEquals("device_token_a", StorageHelper.loadValue(StorageKey.DEVICE_TOKEN))
       ClientSyncingMiddleware(json = ClerkApi.json)
         .intercept(
           chainFor(
