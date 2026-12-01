@@ -9,6 +9,7 @@ import com.clerk.api.passkeys.update
 import com.clerk.ui.core.common.guardUser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 internal class UserProfilePasskeyRenameViewModel : ViewModel() {
@@ -17,13 +18,18 @@ internal class UserProfilePasskeyRenameViewModel : ViewModel() {
   val state = _state.asStateFlow()
 
   fun renamePasskey(passkeyId: String, newName: String) {
+    _state.value = State.Loading
     guardUser(userDoesNotExist = { _state.value = State.Error("User does not exist") }) { user ->
+      val passkey = user.passkeys.find { it.id == passkeyId }
+      if (passkey == null) {
+        _state.value = State.PasskeyNotFound
+        return@guardUser
+      }
       viewModelScope.launch {
-        user.passkeys
-          .find { it.id == passkeyId }
-          ?.update(name = newName)
-          ?.onSuccess { _state.value = State.Success }
-          ?.onFailure { _state.value = State.Error("Failed to rename passkey: ${it.errorMessage}") }
+        passkey
+          .update(name = newName)
+          .onSuccess { _state.value = State.Success }
+          .onFailure { _state.value = State.Error("Failed to rename passkey: ${it.errorMessage}") }
       }
     }
   }
@@ -32,12 +38,23 @@ internal class UserProfilePasskeyRenameViewModel : ViewModel() {
     _state.value = State.Idle
   }
 
+  fun clearError(shown: State) {
+    _state.update { current ->
+      if (current == shown && current.isError) State.Idle else current
+    }
+  }
+
+  private val State.isError: Boolean
+    get() = this is State.Error || this == State.PasskeyNotFound
+
   sealed interface State {
     data object Idle : State
 
     data object Loading : State
 
     data object Success : State
+
+    data object PasskeyNotFound : State
 
     data class Error(val message: String) : State
   }

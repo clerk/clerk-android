@@ -160,6 +160,7 @@
     <string name="rename_passkey">Rinomina passkey</string>
     <string name="you_can_change_the_passkey_name">Puoi cambiare il nome della passkey per trovarla più facilmente</string>
     <string name="name_of_passkey">Nome della passkey</string>
+    <string name="passkey_not_found">Passkey non trovata</string>
     <string name="choose_how_you_d_like_to_receive_your_two_step_verification_code">Scegli come vorresti ricevere il tuo codice di verifica in due passaggi.</string>
     <string name="authenticator_application">App di autenticazione</string>
     <string name="sms_code">Codice SMS</string>

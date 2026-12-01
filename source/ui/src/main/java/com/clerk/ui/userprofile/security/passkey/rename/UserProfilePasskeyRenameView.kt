@@ -52,7 +52,14 @@ private fun UserProfilePasskeyRenameViewImpl(
       originalPasskeyName = originalPasskeyName,
     )
   val state by viewModel.state.collectAsStateWithLifecycle()
-  val errorMessage = (state as? UserProfilePasskeyRenameViewModel.State.Error)?.message
+  val shownState = state
+  val errorMessage =
+    when (shownState) {
+      is UserProfilePasskeyRenameViewModel.State.Error -> shownState.message
+      UserProfilePasskeyRenameViewModel.State.PasskeyNotFound ->
+        stringResource(R.string.passkey_not_found)
+      else -> null
+    }
 
   LaunchedEffect(state) {
     if (state is UserProfilePasskeyRenameViewModel.State.Success) {
@@ -65,6 +72,7 @@ private fun UserProfilePasskeyRenameViewImpl(
     modifier = modifier,
     hasBackButton = true,
     errorMessage = errorMessage,
+    onErrorShown = { viewModel.clearError(shownState) },
     title = stringResource(R.string.rename_passkey),
     onBackPressed = { userProfileState.navigateBack() },
   ) {
@@ -83,7 +91,8 @@ private fun UserProfilePasskeyRenameViewImpl(
     ClerkButton(
       modifier = Modifier.fillMaxWidth(),
       text = stringResource(R.string.save),
-      isEnabled = updatedPasskeyName != null,
+      isEnabled =
+        updatedPasskeyName != null && state !is UserProfilePasskeyRenameViewModel.State.Loading,
       isLoading = state is UserProfilePasskeyRenameViewModel.State.Loading,
       onClick = {
         updatedPasskeyName?.let { viewModel.renamePasskey(passkeyId = passkeyId, newName = it) }

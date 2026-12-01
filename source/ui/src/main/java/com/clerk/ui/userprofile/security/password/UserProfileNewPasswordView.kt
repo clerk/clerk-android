@@ -70,8 +70,9 @@ private fun UserProfileNewPasswordViewImpl(
     if (state is UserProfileChangePasswordViewModel.State.Success) {
       onPasswordChanged()
     }
-    if (state is UserProfileChangePasswordViewModel.State.Error) {
-      onError((state as UserProfileChangePasswordViewModel.State.Error).message)
+    (state as? UserProfileChangePasswordViewModel.State.Error)?.let { error ->
+      onError(error.message)
+      viewModel.clearError(error.message)
     }
   }
   Column(modifier = modifier.fillMaxWidth().padding(bottom = dp24)) {
@@ -128,7 +129,10 @@ private fun UpdatePasswordContent(isLoading: Boolean = false, onClick: (String, 
     ClerkButton(
       isLoading = isLoading,
       isEnabled =
-        newPassword.isNotBlank() && confirmPassword.isNotBlank() && newPassword == confirmPassword,
+        !isLoading &&
+          newPassword.isNotBlank() &&
+          confirmPassword.isNotBlank() &&
+          newPassword == confirmPassword,
       modifier = Modifier.fillMaxWidth(),
       text = stringResource(R.string.save),
       onClick = { onClick(newPassword, signOutOfOtherDevices) },
