@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.clerk.api.Clerk
 import com.clerk.api.network.serialization.errorMessage
 import com.clerk.api.network.serialization.flatMap
 import com.clerk.api.network.serialization.onFailure
@@ -66,14 +67,15 @@ internal class UpdateProfileViewModel(
     guardUser({ _state.value = State.Error("User not authenticated") }) { user ->
       viewModelScope.launch {
         _state.value = State.Loading
+        val pickedSessionId = Clerk.session?.id
         var copy: File? = null
         try {
           withContext(ioDispatcher) { copy = copyImageToCache(contentResolver, cacheDir, uri) }
           val file = copy
-          if (file == null) {
-            _state.value = State.ImageUnreadable
-          } else {
-            uploadProfileImage(user, file)
+          when {
+            file == null -> _state.value = State.ImageUnreadable
+            Clerk.session?.id != pickedSessionId -> _state.value = State.Idle
+            else -> uploadProfileImage(user, file)
           }
         } finally {
           copy?.parentFile?.let { directory ->

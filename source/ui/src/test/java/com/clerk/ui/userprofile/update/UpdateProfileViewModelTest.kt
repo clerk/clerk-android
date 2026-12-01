@@ -9,6 +9,7 @@ import com.clerk.api.network.model.deleted.DeletedObject
 import com.clerk.api.network.model.error.ClerkErrorResponse
 import com.clerk.api.network.model.error.Error
 import com.clerk.api.network.serialization.ClerkResult
+import com.clerk.api.session.Session
 import com.clerk.api.user.User
 import com.clerk.api.user.User.UpdateParams
 import com.clerk.api.user.deleteProfileImage
@@ -217,6 +218,33 @@ class UpdateProfileViewModelTest {
     runCurrent()
 
     assertFalse(uploaded.captured.exists())
+  }
+
+  @Test
+  fun uploadProfileImage_fromUri_whenTheSessionChangesDuringTheCopy_doesNotUpload() = runTest {
+    val user = mockk<User>()
+    every { Clerk.user } returns user
+    val pickedSession = mockk<Session> { every { id } returns "sess_picked" }
+    val otherSession = mockk<Session> { every { id } returns "sess_other" }
+    every { Clerk.session } returns pickedSession
+    val uri = mockk<Uri>()
+    val contentResolver = mockk<ContentResolver>()
+    every { contentResolver.openInputStream(uri) } answers
+      {
+        every { Clerk.session } returns otherSession
+        "picture".byteInputStream()
+      }
+    val cacheDir = createTempDirectory().toFile()
+
+    val viewModel = UpdateProfileViewModel(ioDispatcher = StandardTestDispatcher(testScheduler))
+    viewModel.state.test {
+      assertEquals(UpdateProfileViewModel.State.Idle, awaitItem())
+      viewModel.uploadProfileImage(contentResolver, cacheDir, uri)
+      assertEquals(UpdateProfileViewModel.State.Loading, awaitItem())
+      assertEquals(UpdateProfileViewModel.State.Idle, awaitItem())
+    }
+    assertEquals(emptyList(), cacheDir.listFiles().orEmpty().toList())
+    coVerify(exactly = 0) { user.setProfileImage(any()) }
   }
 
   @Test
