@@ -28,20 +28,23 @@ internal object SignOutService {
    */
   suspend fun signOut(): ClerkResult<Unit, ClerkErrorResponse> {
     val signedOutSessionIds = currentSessionIds().toMutableSet()
+    val requestDeviceToken = StorageHelper.loadValue(StorageKey.DEVICE_TOKEN)
     val manualClientSyncRequest = ManualClientSyncRequest()
-    var signedOutClient: Client? = null
+    var serverSignedOut = false
+    var signedOutOnDevice = false
     var serverFailure: ClerkResult.Failure<ClerkErrorResponse>? = null
 
     try {
       when (val result = ClerkApi.session.deleteSessions(manualClientSyncRequest)) {
-        is ClerkResult.Success ->
+        is ClerkResult.Success -> {
+          serverSignedOut = true
           manualClientSyncRequest.runIfResponseCurrent {
             Clerk.stateStore.applyClientResponse(result.value, result.responseOrder()) { replaced ->
               fenceReplacedSessions(replaced, signedOutSessionIds)
             }
-            signedOutSessionIds.forEach(Clerk::removeInvalidatedSession)
-            signedOutClient = result.value
           }
+          signedOutSessionIds.forEach(Clerk::removeInvalidatedSession)
+        }
         is ClerkResult.Failure -> serverFailure = result
       }
     } catch (e: CancellationException) {
@@ -52,8 +55,11 @@ internal object SignOutService {
     } finally {
       withContext(NonCancellable) {
         RestoreCredentials.clearSilently()
-        if (signedOutClient == null) {
-          StorageHelper.deleteValue(StorageKey.DEVICE_TOKEN)
+        if (
+          !serverSignedOut &&
+            StorageHelper.compareAndSetDeviceToken(expected = requestDeviceToken, value = null)
+        ) {
+          signedOutOnDevice = true
           Clerk.stateStore.applyClient(Client()) { replaced ->
             fenceReplacedSessions(replaced, signedOutSessionIds)
           }
@@ -62,7 +68,7 @@ internal object SignOutService {
       }
     }
 
-    if (signedOutClient == null) {
+    if (signedOutOnDevice) {
       moveToNewClient()
     }
 
