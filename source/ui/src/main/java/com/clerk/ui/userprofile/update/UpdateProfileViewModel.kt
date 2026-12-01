@@ -99,20 +99,26 @@ internal class UpdateProfileViewModel(
   private fun copyImageToCache(contentResolver: ContentResolver, cacheDir: File, uri: Uri): File? {
     val directory = createTempDirectory(cacheDir) ?: return null
     val file = File(directory, PROFILE_IMAGE_FILE_NAME)
-    val copied =
-      try {
-        contentResolver.openInputStream(uri)?.use { input ->
-          file.outputStream().use { output -> input.copyTo(output) }
-          true
-        } ?: false
-      } catch (_: IOException) {
-        false
-      } catch (_: SecurityException) {
-        false
-      }
-    if (!copied) directory.deleteRecursively()
+    var copied = false
+    try {
+      copied = copyImage(contentResolver, uri, file)
+    } finally {
+      if (!copied) directory.deleteRecursively()
+    }
     return file.takeIf { copied }
   }
+
+  private fun copyImage(contentResolver: ContentResolver, uri: Uri, file: File): Boolean =
+    try {
+      contentResolver.openInputStream(uri)?.use { input ->
+        file.outputStream().use { output -> input.copyTo(output) }
+        true
+      } ?: false
+    } catch (_: IOException) {
+      false
+    } catch (_: SecurityException) {
+      false
+    }
 
   fun save(firstName: String?, lastName: String?, username: String?) {
     _state.value = State.Loading

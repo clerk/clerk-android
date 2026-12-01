@@ -34,6 +34,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -257,6 +258,27 @@ class UpdateProfileViewModelTest {
       assertEquals(UpdateProfileViewModel.State.Loading, awaitItem())
       assertTrue(awaitItem() is UpdateProfileViewModel.State.Error)
     }
+    coVerify(exactly = 0) { user.setProfileImage(any()) }
+  }
+
+  @Test
+  fun uploadProfileImage_fromUri_whenTheProviderThrowsUnchecked_leavesNoFileBehind() {
+    val user = mockk<User>()
+    every { Clerk.user } returns user
+    val uri = mockk<Uri>()
+    val contentResolver = mockk<ContentResolver>()
+    every { contentResolver.openInputStream(uri) } throws IllegalStateException("provider failed")
+    val cacheDir = createTempDirectory().toFile()
+
+    assertFailsWith<IllegalStateException> {
+      runTest {
+        val viewModel = UpdateProfileViewModel(ioDispatcher = StandardTestDispatcher(testScheduler))
+        viewModel.uploadProfileImage(contentResolver, cacheDir, uri)
+        advanceUntilIdle()
+      }
+    }
+
+    assertEquals(emptyList(), cacheDir.listFiles().orEmpty().toList())
     coVerify(exactly = 0) { user.setProfileImage(any()) }
   }
 
