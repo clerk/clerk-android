@@ -22,7 +22,7 @@ internal class UserProfilePasskeyRenameViewModel : ViewModel() {
     guardUser(userDoesNotExist = { _state.value = State.Error("User does not exist") }) { user ->
       val passkey = user.passkeys.find { it.id == passkeyId }
       if (passkey == null) {
-        _state.value = State.Error("Passkey not found")
+        _state.value = State.PasskeyNotFound
         return@guardUser
       }
       viewModelScope.launch {
@@ -38,11 +38,14 @@ internal class UserProfilePasskeyRenameViewModel : ViewModel() {
     _state.value = State.Idle
   }
 
-  fun clearError(shownMessage: String) {
+  fun clearError(shown: State) {
     _state.update { current ->
-      if (current is State.Error && current.message == shownMessage) State.Idle else current
+      if (current == shown && current.isError) State.Idle else current
     }
   }
+
+  private val State.isError: Boolean
+    get() = this is State.Error || this == State.PasskeyNotFound
 
   sealed interface State {
     data object Idle : State
@@ -50,6 +53,8 @@ internal class UserProfilePasskeyRenameViewModel : ViewModel() {
     data object Loading : State
 
     data object Success : State
+
+    data object PasskeyNotFound : State
 
     data class Error(val message: String) : State
   }

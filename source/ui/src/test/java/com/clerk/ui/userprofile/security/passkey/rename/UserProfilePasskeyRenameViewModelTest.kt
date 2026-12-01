@@ -99,12 +99,12 @@ class UserProfilePasskeyRenameViewModelTest {
     val viewModel = UserProfilePasskeyRenameViewModel()
     viewModel.renamePasskey(passkeyId = "missing", newName = "Work laptop")
     assertEquals(
-      UserProfilePasskeyRenameViewModel.State.Error("Passkey not found"),
+      UserProfilePasskeyRenameViewModel.State.PasskeyNotFound,
       viewModel.state.value,
     )
 
     viewModel.renamePasskey(passkeyId = "passkey_123", newName = "Work laptop")
-    viewModel.clearError("Passkey not found")
+    viewModel.clearError(UserProfilePasskeyRenameViewModel.State.PasskeyNotFound)
 
     assertEquals(UserProfilePasskeyRenameViewModel.State.Loading, viewModel.state.value)
   }
@@ -123,7 +123,7 @@ class UserProfilePasskeyRenameViewModelTest {
     viewModel.renamePasskey(passkeyId = "missing", newName = "Work laptop")
     viewModel.renamePasskey(passkeyId = "passkey_123", newName = "Work laptop")
     advanceUntilIdle()
-    viewModel.clearError("Passkey not found")
+    viewModel.clearError(UserProfilePasskeyRenameViewModel.State.PasskeyNotFound)
 
     assertEquals(
       UserProfilePasskeyRenameViewModel.State.Error("Failed to rename passkey: fail"),
@@ -139,7 +139,7 @@ class UserProfilePasskeyRenameViewModelTest {
 
     val viewModel = UserProfilePasskeyRenameViewModel()
     viewModel.renamePasskey(passkeyId = "missing", newName = "Work laptop")
-    viewModel.clearError("Passkey not found")
+    viewModel.clearError(UserProfilePasskeyRenameViewModel.State.PasskeyNotFound)
 
     assertEquals(UserProfilePasskeyRenameViewModel.State.Idle, viewModel.state.value)
   }
@@ -156,7 +156,7 @@ class UserProfilePasskeyRenameViewModelTest {
 
       viewModel.renamePasskey(passkeyId = "passkey_123", newName = "Work laptop")
       assertEquals(UserProfilePasskeyRenameViewModel.State.Loading, awaitItem())
-      assertEquals(UserProfilePasskeyRenameViewModel.State.Error("Passkey not found"), awaitItem())
+      assertEquals(UserProfilePasskeyRenameViewModel.State.PasskeyNotFound, awaitItem())
     }
   }
 }
