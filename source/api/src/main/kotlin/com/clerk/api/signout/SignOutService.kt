@@ -27,6 +27,7 @@ internal object SignOutService {
    *   [ClerkResult.Failure] on failure.
    */
   suspend fun signOut(): ClerkResult<Unit, ClerkErrorResponse> {
+    val requestClientId = Clerk.clientOrNull?.id
     val signedOutSessionIds = currentSessionIds().toMutableSet()
     val requestDeviceToken = StorageHelper.loadValue(StorageKey.DEVICE_TOKEN)
     val manualClientSyncRequest = ManualClientSyncRequest()
@@ -55,18 +56,15 @@ internal object SignOutService {
     } finally {
       withContext(NonCancellable) {
         RestoreCredentials.clearSilently()
-        if (
+        signedOutOnDevice =
           !serverSignedOut &&
             StorageHelper.compareAndSetDeviceToken(
               expected = manualClientSyncRequest.deviceTokenAfterResponse(requestDeviceToken),
               value = null,
-            )
-        ) {
-          signedOutOnDevice = true
-          Clerk.stateStore.applyClient(Client()) { replaced ->
-            fenceReplacedSessions(replaced, signedOutSessionIds)
-          }
-        }
+            ) &&
+            Clerk.stateStore.applyClientIfStillClient(requestClientId, Client()) { replaced ->
+              fenceReplacedSessions(replaced, signedOutSessionIds)
+            }
         SessionTokenFetcher.shared.signOut(signedOutSessionIds)
       }
     }

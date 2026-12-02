@@ -164,6 +164,23 @@ internal class ClientStateStore(
     dispatch(commit)
   }
 
+  /** Applies [client] only while the stored client is still [expectedClientId], or none was. */
+  fun applyClientIfStillClient(
+    expectedClientId: String?,
+    client: Client,
+    onReplaceUnderWriteLock: (Client?) -> Unit = {},
+  ): Boolean {
+    val commit =
+      synchronized(lock) {
+        val current = state.clientOrEmptyAfterReset
+        if (expectedClientId != null && current?.id != expectedClientId) return false
+        onReplaceUnderWriteLock(current)
+        commitLocalLocked(client)
+      }
+    dispatch(commit)
+    return true
+  }
+
   fun applyClientIfUnchangedSince(
     expectedRevision: Long,
     client: Client,

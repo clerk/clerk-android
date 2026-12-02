@@ -194,6 +194,45 @@ class SignOutConcurrentClientChangeTest {
     }
 
   @Test
+  fun `a failed signOut keeps the client another app shared after the device token was cleared`() =
+    runTest {
+      signInOnClientA()
+      StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, "device_token_a")
+      coEvery { mockSessionApi.deleteSessions(any()) } throws IOException("Network error")
+      StorageHelper.valueChangeListener = { key, _, value ->
+        if (key == StorageKey.DEVICE_TOKEN && value == null) shareClientFromAnotherApp()
+      }
+
+      val result = SignOutService.signOut()
+
+      assertTrue("Sign-out should return failure", result is ClerkResult.Failure)
+      assertEquals("device_token_b", StorageHelper.loadValue(StorageKey.DEVICE_TOKEN))
+      assertEquals("client_b", Clerk.client.id)
+      assertEquals("sess_b", Clerk.session?.id)
+      coVerify(exactly = 0) { mockClientApi.getSkippingClientId(any(), any()) }
+    }
+
+  @Test
+  fun `a failed signOut started before any client loaded clears the client that loads meanwhile`() =
+    runTest {
+      Clerk.environment = mockk<Environment>(relaxed = true)
+      StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, "device_token_a")
+      coEvery { mockSessionApi.deleteSessions(any()) } coAnswers
+        {
+          Clerk.updateClient(clientWithSession(clientId = "client_a", sessionId = "sess_a"))
+          throw IOException("Network error")
+        }
+      coEvery { mockClientApi.getSkippingClientId(any(), any()) } returns
+        ClerkResult.success(Client(id = "new_client_id"))
+
+      val result = SignOutService.signOut()
+
+      assertTrue("Sign-out should return failure", result is ClerkResult.Failure)
+      assertNull(StorageHelper.loadValue(StorageKey.DEVICE_TOKEN))
+      assertFalse("isSignedIn should be false", Clerk.isSignedIn)
+    }
+
+  @Test
   fun `a failed signOut drops the device token its own response rotated`() = runTest {
     signInOnClientA()
     StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, "device_token_a")

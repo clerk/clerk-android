@@ -352,7 +352,7 @@ class SignOutServiceTest {
       every { lateSession.status } returns Session.SessionStatus.ACTIVE
       coEvery { mockSessionApi.deleteSessions(any()) } coAnswers
         {
-          Clerk.updateClient(Client(sessions = listOf(lateSession)))
+          Clerk.updateClient(Client(id = "test_client_id", sessions = listOf(lateSession)))
           firstArg<ManualClientSyncRequest>()
             .recordResponse(requestDeviceToken = null, responseDeviceToken = null)
           ClerkResult.success(Client())
@@ -381,7 +381,7 @@ class SignOutServiceTest {
       mockkObject(RestoreCredentials)
       coEvery { RestoreCredentials.clearSilently() } coAnswers
         {
-          Clerk.updateClient(Client(sessions = listOf(lateSession)))
+          Clerk.updateClient(Client(id = "test_client_id", sessions = listOf(lateSession)))
         }
       coEvery { mockSessionApi.deleteSessions(any()) } throws IOException("Network error")
       coEvery { mockClientApi.getSkippingClientId(any(), any()) } returns
