@@ -335,7 +335,9 @@ class BiometricCredentialStorageContractTest {
       parse(dataFile().readText()).jsonObject.getValue("pending_cleanup_user_ids"),
     )
     assertFalse(dataFile().readText().contains("user@example.com"))
-    assertTrue(dataFile().readText().contains("\"policy\":\"biometry_or_device_passcode\""))
+    assertTrue(
+      dataFile().readText().contains("""${'"'}policy":"biometry_or_device_passcode${'"'}""")
+    )
     assertFalse(preferences().contains(CREDENTIALS_KEY))
     assertFalse(preferences().contains(PENDING_CLEANUP_KEY))
     assertEquals("device-token", StorageHelper.loadValue(StorageKey.DEVICE_TOKEN))
