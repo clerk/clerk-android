@@ -334,7 +334,7 @@ class BillingTest {
 
   @Test
   fun `decodes billing plan unit price tier when id is missing`() {
-    val json = PLAN_JSON.replace("\"id\": \"tier_1\",", "")
+    val json = PLAN_JSON.replace(""" "id": "tier_1",""", "")
     val plan = decode<BillingPlan>(json)
 
     assertEquals("plan_pro", plan.id)
@@ -390,10 +390,10 @@ class BillingTest {
   fun `decodes unknown billing enum values without failing the resource`() {
     val json =
       PAYMENT_JSON.replace(
-          "\"charge_type\": \"recurring\"",
-          "\"charge_type\": \"price_transition\"",
+          """ "charge_type": "recurring",""",
+          """ "charge_type": "price_transition",""",
         )
-        .replace("\"status\": \"paid\"", "\"status\": \"settled\"")
+        .replace(""" "status": "paid",""", """ "status": "settled",""")
     val payment = decode<BillingPayment>(json)
 
     assertEquals("pay_1", payment.id)
@@ -404,7 +404,7 @@ class BillingTest {
   @Test
   fun `decodes billing payment when nested subscription item omits created at`() {
     val json =
-      PAYMENT_JSON.replace("\"price_id\": \"price_1\",", "")
+      PAYMENT_JSON.replace(""" "price_id": "price_1",""", "")
         .replace("\"created_at\": 1700000000000,", "")
         .replace("\"period_start\": 1700000000000,", "")
     val payment = decode<BillingPayment>(json)

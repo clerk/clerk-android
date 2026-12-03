@@ -3,6 +3,8 @@ package com.clerk.api.session
 import com.clerk.api.network.model.token.TokenResource
 import java.nio.charset.StandardCharsets
 import java.util.Base64
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -116,20 +118,20 @@ class TokenFreshnessTest {
     expiresAt: Long = 4_000_000_000,
     signature: String = "signature",
   ): TokenResource {
-    val headerClaims = buildList {
-      add("\"alg\":\"none\"")
-      add("\"typ\":\"JWT\"")
-      originIssuedAt?.let { add("\"oiat\":$it") }
+    val header = buildJsonObject {
+      put("alg", "none")
+      put("typ", "JWT")
+      originIssuedAt?.let { put("oiat", it) }
     }
-      .joinToString(",")
-    val payloadClaims = buildList {
-      sessionId?.let { add("\"sid\":\"$it\"") }
-      add("\"iat\":$issuedAt")
-      add("\"exp\":$expiresAt")
-      organizationId?.let { add("\"org_id\":\"$it\"") }
+      .toString()
+    val payload = buildJsonObject {
+      sessionId?.let { put("sid", it) }
+      put("iat", issuedAt)
+      put("exp", expiresAt)
+      organizationId?.let { put("org_id", it) }
     }
-      .joinToString(",")
-    return TokenResource("${encode("{$headerClaims}")}.${encode("{$payloadClaims}")}.$signature")
+      .toString()
+    return TokenResource("${encode(header)}.${encode(payload)}.$signature")
   }
 
   private fun encode(value: String): String =

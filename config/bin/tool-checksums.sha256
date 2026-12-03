@@ -3,5 +3,5 @@
 # `./gradlew downloadToolJars`, or `./gradlew updateToolJars` to move every tool
 # to its latest release. Both check each jar against the digest Maven Central publishes.
 5b3d5286fd2defcc7dc8e28c21ddf156cc6b2d8682bdcd929ce4333e7a6201f2  ktfmt-0.64-with-dependencies.jar
-d46ca62ea4d62769b5d5c3ba94d49fa9b80ba11c7dba74ddb6df7fcc2c19c5fd  detekt-cli-2.0.0-alpha.6-all.jar
+c28467b0cfb164007dbc8427f5246fc557b5c84e6e99b20a9831503144580ac6  detekt-cli-2.0.0-alpha.7-all.jar
 b55c110ad9f0c497bcd3b12f8befb232f3414fecc9c3bc01e2028c2de94afbc3  sort-gradle-dependencies-app-0.21.0-all.jar
