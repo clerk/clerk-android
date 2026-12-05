@@ -8,9 +8,12 @@ import com.clerk.api.Constants
 import com.clerk.api.auth.types.Strategy
 import com.clerk.api.network.model.verification.Verification
 import com.clerk.api.signup.SignUp
+import com.clerk.api.signup.emailVerificationStrategyPreferring
 import com.clerk.ui.signup.collectfield.CollectField
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -127,6 +130,28 @@ class AuthStateSignUpRoutingTest {
     authState.setToStepForStatus(signUp) {}
 
     verify(exactly = 0) { backStack.add(any()) }
+  }
+
+  @Test
+  fun preferredEmailStrategyIsUsedWhenRoutingSignUp() {
+    mockkStatic("com.clerk.api.signup.SignUpKt")
+    try {
+      val signUp = signUp(verifications = emptyMap())
+      every { signUp.emailVerificationStrategyPreferring(Strategy.EmailCode) } returns "email_code"
+      authState.applyIdentifierConfig(
+        AuthIdentifierConfig(preferredEmailStrategy = Strategy.EmailCode)
+      )
+      authState.setToStepForStatus(signUp) {}
+      verify {
+        backStack.add(
+          AuthDestination.SignUpCode(
+            com.clerk.ui.signup.code.SignUpCodeField.Email("sam@clerk.dev")
+          )
+        )
+      }
+    } finally {
+      unmockkStatic("com.clerk.api.signup.SignUpKt")
+    }
   }
 
   private fun signUp(

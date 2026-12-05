@@ -107,7 +107,8 @@ private val authViewProcessIdentifier = UUID.randomUUID().toString()
  *   [Strategy.EmailLink] to start on the link. It applies only when the sign-in would start on one
  *   of the two and the other is available for the same email address, so a passkey or password
  *   still comes first where it does today. Other strategies have no effect. When `null`, the
- *   starting factor is unchanged.
+ *   starting factor is unchanged. Sign-up email verification also uses this preference when enabled
+ *   for the instance, while an existing verification keeps its current strategy.
  * @param unsafeMetadata Custom metadata to attach to users created by the prebuilt sign-up flow.
  *   This metadata is not validated by Clerk and should not contain sensitive information.
  * @param isDismissible When `true`, the auth start screen shows a close affordance.
