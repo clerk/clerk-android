@@ -77,6 +77,10 @@ class SignUpEmailVerificationStrategyTest {
       )
 
     assertEquals(Strategy.EmailLink.value, signUp.emailVerificationStrategy)
+    assertEquals(
+      Strategy.EmailLink.value,
+      signUp.emailVerificationStrategyPreferring(Strategy.EmailCode),
+    )
   }
 
   @Test
@@ -91,7 +95,7 @@ class SignUpEmailVerificationStrategyTest {
             firstFactors = listOf(Strategy.EmailCode.value, Strategy.EmailLink.value),
             usedForSecondFactor = false,
             secondFactors = emptyList(),
-            verifications = listOf(Strategy.EmailLink.value),
+            verifications = listOf(Strategy.EmailLink.value, Strategy.EmailCode.value),
             verifyAtSignUp = true,
           )
       )
@@ -99,6 +103,10 @@ class SignUpEmailVerificationStrategyTest {
 
     assertEquals(Strategy.EmailLink.value, signUp.emailVerificationStrategy)
     assertTrue(signUp.isEmailLinkVerificationSupported)
+    assertEquals(
+      Strategy.EmailCode.value,
+      signUp.emailVerificationStrategyPreferring(Strategy.EmailCode),
+    )
   }
 
   @Test
