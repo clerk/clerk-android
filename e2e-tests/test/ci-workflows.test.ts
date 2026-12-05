@@ -241,11 +241,14 @@ describe('the runners', () => {
       return [...jobs(read(called))].filter(([, job]) => /^ {4}runs-on:/m.test(job)).map(([job, jobText]) => `${name} / ${job}: ${runsOn(jobText, { event: 'workflow_call', inputs })}`);
     });
     assert.deepEqual(labels, [
+      'authorize: ubuntu-latest',
+      'prepare-release: ubuntu-latest',
       `verify: ${BLACKSMITH}`,
       `verify-e2e / e2e-tests: ${BLACKSMITH}`,
       `integration-test / integration-test: ${BLACKSMITH}`,
       `paparazzi-verify / verify: ${BLACKSMITH}`,
       'create-release: ubuntu-latest',
+      'cleanup-release-branch: ubuntu-latest',
       'publish: ubuntu-latest',
       'open-expo-android-release-pr: ubuntu-latest',
       'notify-slack: ubuntu-latest',
@@ -395,7 +398,7 @@ describe('a release', () => {
   it('runs the integration tests with only the key they need, and asks them to require it', () => {
     assert.equal(
       release.get('integration-test'),
-      '  integration-test:\n    uses: ./.github/workflows/integration-test.yml\n    with:\n      require_key: true\n      runner: blacksmith-4vcpu-ubuntu-2404\n    secrets:\n      CLERK_INTEGRATION_TEST_PK: ${{ secrets.CLERK_INTEGRATION_TEST_PK }}\n',
+      "  integration-test:\n    needs: [prepare-release]\n    if: always() && !cancelled() && (github.event_name == 'release' || needs.prepare-release.result == 'success')\n    uses: ./.github/workflows/integration-test.yml\n    with:\n      checkout_ref: ${{ needs.prepare-release.outputs.release_sha }}\n      require_key: true\n      runner: blacksmith-4vcpu-ubuntu-2404\n    secrets:\n      CLERK_INTEGRATION_TEST_PK: ${{ secrets.CLERK_INTEGRATION_TEST_PK }}\n",
     );
   });
 
@@ -426,22 +429,180 @@ describe('a release', () => {
   });
 
   it('runs the Paparazzi screenshot tests with no secrets', () => {
-    assert.equal(release.get('paparazzi-verify'), '  paparazzi-verify:\n    uses: ./.github/workflows/paparazzi-verify.yml\n    with:\n      runner: blacksmith-4vcpu-ubuntu-2404\n');
+    assert.equal(
+      release.get('paparazzi-verify'),
+      "  paparazzi-verify:\n    needs: [prepare-release]\n    if: always() && !cancelled() && (github.event_name == 'release' || needs.prepare-release.result == 'success')\n    uses: ./.github/workflows/paparazzi-verify.yml\n    with:\n      checkout_ref: ${{ needs.prepare-release.outputs.release_sha }}\n      runner: blacksmith-4vcpu-ubuntu-2404\n",
+    );
   });
 
-  it('creates no release and publishes nothing unless the integration tests and the Paparazzi screenshot tests pass', () => {
+  it('runs all four release gates on the prepared release commit for manual dispatches and on the tag commit for published releases', () => {
+    for (const gate of ['verify', 'verify-e2e', 'integration-test', 'paparazzi-verify']) {
+      const job = release.get(gate) ?? '';
+      assert.match(job, /^ {4}needs: \[prepare-release\]$/m, gate);
+      const condition = /^ {4}if: (.+)$/m.exec(job)?.[1] ?? 'true';
+      assert.deepEqual(
+        [
+          evaluate(condition, { event: 'release', needs: { 'prepare-release': 'skipped' } }),
+          evaluate(condition, { event: 'workflow_dispatch', needs: { 'prepare-release': 'success' } }),
+          evaluate(condition, { event: 'workflow_dispatch', needs: { 'prepare-release': 'failure' } }),
+          evaluate(condition, { event: 'workflow_dispatch', needs: { 'prepare-release': 'skipped' } }),
+          evaluate(condition, { event: 'workflow_dispatch', needs: { 'prepare-release': 'success' }, cancelled: true }),
+        ],
+        [true, true, false, false, false],
+        gate,
+      );
+    }
+  });
+
+  it('creates no release and publishes nothing unless prepare-release, the integration tests, and the Paparazzi screenshot tests pass', () => {
+    assert.match(release.get('create-release') ?? '', /^ {4}needs: \[[^\]]*\bprepare-release\b[^\]]*\]$/m);
     assert.match(release.get('create-release') ?? '', /^ {4}needs: \[[^\]]*\bintegration-test\b[^\]]*\]$/m);
     assert.match(release.get('create-release') ?? '', /^ {4}needs: \[[^\]]*\bpaparazzi-verify\b[^\]]*\]$/m);
     const condition = /^ {4}if: (.+)$/m.exec(release.get('publish') ?? '')?.[1] ?? 'true';
-    const needs = (integration: string, paparazzi: string) => ({ verify: 'success', 'verify-e2e': 'success', 'integration-test': integration, 'paparazzi-verify': paparazzi, 'create-release': 'skipped' });
+    const needs = (integration: string, paparazzi: string, prepare = 'skipped', create = 'skipped') => ({
+      'prepare-release': prepare,
+      verify: 'success',
+      'verify-e2e': 'success',
+      'integration-test': integration,
+      'paparazzi-verify': paparazzi,
+      'create-release': create,
+    });
     assert.deepEqual(
       [
         evaluate(condition, { event: 'release', needs: needs('success', 'success') }),
         evaluate(condition, { event: 'release', needs: needs('failure', 'success') }),
         evaluate(condition, { event: 'release', needs: needs('success', 'failure') }),
+        evaluate(condition, { event: 'workflow_dispatch', needs: needs('success', 'success', 'success', 'success') }),
+        evaluate(condition, { event: 'workflow_dispatch', needs: needs('success', 'success', 'failure', 'skipped') }),
+        evaluate(condition, { event: 'workflow_dispatch', needs: needs('success', 'success', 'success', 'failure') }),
       ],
-      [true, false, false],
+      [true, false, false, true, false, false],
     );
+  });
+
+  it('updates gradle.properties on a temporary release branch when version inputs are given, and validates bad inputs before running checks', () => {
+    const prepare = release.get('prepare-release') ?? '';
+    const step = prepare.split(/\n(?= {6}- )/).find((part) => part.includes('- name: Validate version inputs and prepare release commit')) ?? '';
+    const script = step
+      .slice(step.indexOf('run: |') + 'run: |'.length)
+      .split('\n')
+      .map((line) => line.replace(/^ {10}/, ''))
+      .join('\n');
+
+    function runPrepare({
+      publish = ['true', 'true', 'false'],
+      versions = ['', '', ''],
+      hasPushToken = true,
+      existingTags = [],
+    }: {
+      publish?: readonly [string, string, string];
+      versions?: readonly [string, string, string];
+      hasPushToken?: boolean;
+      existingTags?: readonly string[];
+    }) {
+      const work = mkdtempSync(join(tmpdir(), 'prepare-release-'));
+      const origin = join(work, 'origin.git');
+      const repo = join(work, 'repo');
+      const output = join(work, 'github-output');
+      writeFileSync(output, '');
+
+      const git = (args: string[], cwd: string) => {
+        const res = spawnSync('git', args, { cwd, encoding: 'utf8', timeout: 20_000 });
+        assert.equal(res.status, 0, `git ${args.join(' ')} failed: ${res.stderr}`);
+        return res.stdout.trim();
+      };
+
+      git(['init', '--bare', origin], work);
+      git(['clone', origin, repo], work);
+      git(['config', 'user.name', 'Test'], repo);
+      git(['config', 'user.email', 'test@example.com'], repo);
+      writeFileSync(
+        join(repo, 'gradle.properties'),
+        'GROUP=com.clerk\nCLERK_API_VERSION=1.5.1\nCLERK_UI_VERSION=1.5.1\nCLERK_TELEMETRY_VERSION=1.1.2\n',
+      );
+      git(['add', 'gradle.properties'], repo);
+      git(['commit', '-m', 'initial'], repo);
+      git(['push', 'origin', 'HEAD:refs/heads/main'], repo);
+      const baseSha = git(['rev-parse', 'HEAD'], repo);
+
+      for (const tag of existingTags) {
+        git(['tag', tag], repo);
+        git(['push', 'origin', `refs/tags/${tag}`], repo);
+      }
+
+      const ran = spawnSync('bash', ['-c', script], {
+        cwd: repo,
+        env: {
+          PATH: process.env.PATH,
+          GITHUB_OUTPUT: output,
+          PUBLISH_API: publish[0],
+          PUBLISH_UI: publish[1],
+          PUBLISH_TELEMETRY: publish[2],
+          INPUT_API_VERSION: versions[0],
+          INPUT_UI_VERSION: versions[1],
+          INPUT_TELEMETRY_VERSION: versions[2],
+          HAS_PUSH_TOKEN: hasPushToken ? 'true' : 'false',
+        },
+        encoding: 'utf8',
+        timeout: 20_000,
+      });
+
+      const outputs = Object.fromEntries(
+        readFileSync(output, 'utf8')
+          .trim()
+          .split('\n')
+          .filter(Boolean)
+          .map((line) => {
+            const idx = line.indexOf('=');
+            return [line.slice(0, idx), line.slice(idx + 1)];
+          }),
+      );
+      const properties = readFileSync(join(repo, 'gradle.properties'), 'utf8');
+      const remoteHeads = git(['ls-remote', '--heads', 'origin'], repo);
+      const headMessage = git(['log', '-1', '--pretty=%s'], repo);
+      const headAuthor = git(['log', '-1', '--pretty=%an <%ae>'], repo);
+      const headSha = git(['rev-parse', 'HEAD'], repo);
+      rmSync(work, { recursive: true, force: true });
+      return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr, outputs, properties, remoteHeads, headMessage, headAuthor, baseSha, headSha };
+    }
+
+    // 1. Bumping api + ui versions commits gradle.properties as clerk-cookie and pushes a temporary branch.
+    const bumped = runPrepare({ versions: ['1.5.2', '1.5.2', ''] });
+    assert.equal(bumped.status, 0, bumped.stdout + bumped.stderr);
+    assert.notEqual(bumped.headSha, bumped.baseSha);
+    assert.equal(bumped.outputs.release_sha, bumped.headSha);
+    assert.equal(bumped.outputs.release_branch, 'release-sdk/v1.5.2');
+    assert.equal(bumped.outputs.version_already_set, 'false');
+    assert.equal(bumped.outputs.tag_name, 'v1.5.2');
+    assert.equal(bumped.headMessage, 'chore(release): bump clerk-android to 1.5.2');
+    assert.equal(bumped.headAuthor, 'clerk-cookie <cookie@clerk.dev>');
+    assert.match(bumped.properties, /^CLERK_API_VERSION=1\.5\.2$/m);
+    assert.match(bumped.properties, /^CLERK_UI_VERSION=1\.5\.2$/m);
+    assert.match(bumped.properties, /^CLERK_TELEMETRY_VERSION=1\.1\.2$/m);
+    assert.match(bumped.remoteHeads, /refs\/heads\/release-sdk\/v1\.5\.2/);
+
+    // 2. Telemetry-only bump uses telemetry-v tag and branch.
+    const telemetry = runPrepare({ publish: ['false', 'false', 'true'], versions: ['', '', '1.1.3'] });
+    assert.equal(telemetry.status, 0, telemetry.stdout + telemetry.stderr);
+    assert.equal(telemetry.outputs.tag_name, 'telemetry-v1.1.3');
+    assert.equal(telemetry.outputs.release_branch, 'release-sdk/telemetry-v1.1.3');
+    assert.equal(telemetry.headMessage, 'chore(release): bump clerk-android-telemetry to 1.1.3');
+    assert.match(telemetry.properties, /^CLERK_API_VERSION=1\.5\.1$/m);
+    assert.match(telemetry.properties, /^CLERK_TELEMETRY_VERSION=1\.1\.3$/m);
+
+    // 3. Leaving versions blank keeps gradle.properties as-is and needs no push token.
+    const unchanged = runPrepare({ versions: ['', '', ''], hasPushToken: false });
+    assert.equal(unchanged.status, 0, unchanged.stdout + unchanged.stderr);
+    assert.equal(unchanged.headSha, unchanged.baseSha);
+    assert.equal(unchanged.outputs.version_already_set, 'true');
+    assert.equal(unchanged.outputs.release_branch, '');
+    assert.equal(unchanged.outputs.tag_name, 'v1.5.1');
+
+    // 4. Rejects invalid SemVer, version for an unchecked module, missing push token, and colliding tags.
+    assert.equal(runPrepare({ versions: ['v1.5.2', '', ''] }).status, 1);
+    assert.equal(runPrepare({ publish: ['true', 'true', 'false'], versions: ['1.5.2', '1.5.2', '1.1.3'] }).status, 1);
+    assert.equal(runPrepare({ versions: ['1.5.2', '1.5.2', ''], hasPushToken: false }).status, 1);
+    assert.equal(runPrepare({ versions: ['1.5.2', '1.5.2', ''], existingTags: ['v1.5.2'] }).status, 1);
   });
 });
 
@@ -453,7 +614,7 @@ describe('the alert about a blocked release', () => {
     return post.slice(post.indexOf('run: |') + 'run: |'.length).split('\n').map((line) => line.trim()).join('\n');
   };
   const RUN = '<https://github.com/clerk/clerk-android/actions/runs/123|View the run>';
-  const PASSED = { verify: 'success', 'verify-e2e': 'success', 'integration-test': 'success', 'paparazzi-verify': 'success', 'create-release': 'success' };
+  const PASSED = { 'prepare-release': 'success', verify: 'success', 'verify-e2e': 'success', 'integration-test': 'success', 'paparazzi-verify': 'success', 'create-release': 'success' };
 
   function notified(
     webhook: string,
@@ -461,10 +622,12 @@ describe('the alert about a blocked release', () => {
     {
       event = 'workflow_dispatch',
       tag = '',
+      preparedTag = '',
       inputs = ['true', 'true', 'true'],
+      versionInputs = ['', ''],
       withScript = true,
       properties = 'GROUP=com.clerk\nCLERK_API_VERSION=1.2.3\nCLERK_UI_VERSION=1.2.3\nCLERK_TELEMETRY_VERSION=1.1.1\n',
-    }: { event?: string; tag?: string; inputs?: readonly string[]; withScript?: boolean; properties?: string | null } = {},
+    }: { event?: string; tag?: string; preparedTag?: string; inputs?: readonly string[]; versionInputs?: readonly [string, string]; withScript?: boolean; properties?: string | null } = {},
   ): { status: number | null; stdout: string; posted: unknown } {
     const work = mkdtempSync(join(tmpdir(), 'release-blocked-'));
     mkdirSync(join(work, 'bin'));
@@ -479,9 +642,12 @@ describe('the alert about a blocked release', () => {
         SLACK_MOBILE_TEAM_ALERTS_WEBHOOK_URL: webhook,
         GITHUB_EVENT_NAME: event,
         RELEASE_TAG: tag,
+        PREPARED_TAG_NAME: preparedTag,
         PUBLISH_API: inputs[0]!,
         PUBLISH_UI: inputs[1]!,
         PUBLISH_TELEMETRY: inputs[2]!,
+        INPUT_API_VERSION: versionInputs[0],
+        INPUT_TELEMETRY_VERSION: versionInputs[1],
         NEEDS: JSON.stringify(Object.fromEntries(Object.entries(needs).map(([job, result]) => [job, { result, outputs: {} }])), null, 2),
         GITHUB_SERVER_URL: 'https://github.com',
         GITHUB_REPOSITORY: 'clerk/clerk-android',
@@ -504,11 +670,11 @@ describe('the alert about a blocked release', () => {
     assert.deepEqual(
       [
         evaluate(condition, { event: 'workflow_dispatch', needs: { ...blocked, 'paparazzi-verify': 'failure' } }),
-        evaluate(condition, { event: 'release', needs: { ...blocked, 'verify-e2e': 'cancelled' } }),
+        evaluate(condition, { event: 'release', needs: { ...blocked, 'prepare-release': 'skipped', 'verify-e2e': 'cancelled' } }),
         evaluate(condition, { event: 'workflow_dispatch', needs: { ...PASSED, 'create-release': 'failure' } }),
         evaluate(condition, { event: 'workflow_dispatch', needs: { ...blocked, verify: 'failure', 'integration-test': 'cancelled' }, cancelled: true }),
         evaluate(condition, { event: 'workflow_dispatch', needs: PASSED }),
-        evaluate(condition, { event: 'release', needs: blocked }),
+        evaluate(condition, { event: 'release', needs: { ...blocked, 'prepare-release': 'skipped' } }),
         evaluate(condition, { event: 'workflow_dispatch', needs: { ...blocked, verify: 'cancelled', 'verify-e2e': 'cancelled', 'integration-test': 'cancelled' }, cancelled: true }),
       ],
       [true, true, true, true, false, false, false],
@@ -522,7 +688,7 @@ describe('the alert about a blocked release', () => {
         permissions: permissions(alert),
         waiting: [...release].filter(([, text]) => /^ {4}needs: .*\bnotify-blocked-release\b/m.test(text)).map(([name]) => name),
       },
-      { needs: '[verify, verify-e2e, integration-test, paparazzi-verify, create-release]', permissions: ['contents: read'], waiting: [] },
+      { needs: '[prepare-release, verify, verify-e2e, integration-test, paparazzi-verify, create-release]', permissions: ['contents: read'], waiting: [] },
     );
   });
 
@@ -531,11 +697,15 @@ describe('the alert about a blocked release', () => {
     assert.deepEqual(
       [
         notified('https://hooks.slack.test/T/B/x', paparazzi),
+        notified('https://hooks.slack.test/T/B/x', paparazzi, { preparedTag: 'v1.2.5' }),
+        notified('https://hooks.slack.test/T/B/x', { ...PASSED, 'prepare-release': 'failure', verify: 'skipped', 'verify-e2e': 'skipped', 'integration-test': 'skipped', 'paparazzi-verify': 'skipped', 'create-release': 'skipped' }, { versionInputs: ['1.2.6', ''] }),
         notified('https://hooks.slack.test/T/B/x', paparazzi, { event: 'release', tag: 'v1.2.4', inputs: ['', '', ''] }),
         notified('https://hooks.slack.test/T/B/x', { ...PASSED, 'create-release': 'failure' }, { inputs: ['false', 'false', 'true'] }),
       ].map(({ posted }) => (posted as { text: string } | null)?.text),
       [
         `:red_circle: clerk/clerk-android v1.2.3 release blocked: Paparazzi screenshot tests failed · ${RUN}`,
+        `:red_circle: clerk/clerk-android v1.2.5 release blocked: Paparazzi screenshot tests failed · ${RUN}`,
+        `:red_circle: clerk/clerk-android v1.2.6 release blocked: preparing the release failed · ${RUN}`,
         `:red_circle: clerk/clerk-android v1.2.4 release blocked: Paparazzi screenshot tests failed · ${RUN}`,
         `:red_circle: clerk/clerk-android telemetry-v1.1.1 release blocked: creating the GitHub release failed · ${RUN}`,
       ],
