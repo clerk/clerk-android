@@ -18,10 +18,13 @@ import io.mockk.unmockkAll
 import java.util.Base64
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -336,6 +339,29 @@ class SessionReverificationTokenTest {
         ClerkResult.success(verification(SessionVerification.Status.COMPLETE))
 
       verifyFencesOldToken { session.verifyWithTOTP("424242") }
+    }
+
+  @Test
+  fun `a verification that completes after its caller is cancelled still fences the old token`() =
+    runTest {
+      lateinit var caller: Job
+      coEvery { api.attemptFirstFactorVerification(session.id, any()) } coAnswers
+        {
+          caller.cancel()
+          yield()
+          ClerkResult.success(verification(SessionVerification.Status.COMPLETE))
+        }
+
+      var callerContinued = false
+      verifyFencesOldToken {
+        caller = launch {
+          session.verifyWithPassword("test-password")
+          callerContinued = true
+        }
+        caller.join()
+        assertFalse(callerContinued)
+        ClerkResult.success(verification(SessionVerification.Status.COMPLETE))
+      }
     }
 
   @Test
