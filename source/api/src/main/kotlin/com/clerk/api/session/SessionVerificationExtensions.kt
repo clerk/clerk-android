@@ -5,6 +5,10 @@ import com.clerk.api.network.model.error.ClerkErrorResponse
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.network.serialization.onSuccess
 import com.clerk.api.network.serialization.toFormFields
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 /** Starts an in-session reverification flow. */
 public suspend fun Session.startVerification(
@@ -46,9 +50,9 @@ internal suspend fun Session.prepareFirstFactorVerification(
 internal suspend fun Session.attemptFirstFactorVerification(
   params: Session.AttemptFirstFactorParams
 ): ClerkResult<SessionVerification, ClerkErrorResponse> {
-  return ClerkApi.session
-    .attemptFirstFactorVerification(sessionId = id, params = params.toFormFields())
-    .onSuccess(::invalidateTokensIfComplete)
+  return attemptResettingTokens {
+    ClerkApi.session.attemptFirstFactorVerification(sessionId = id, params = params.toFormFields())
+  }
 }
 
 internal suspend fun Session.attemptFirstFactorVerification(
@@ -106,9 +110,18 @@ internal suspend fun Session.attemptSecondFactorVerification(
 internal suspend fun Session.attemptSecondFactorVerification(
   params: Session.AttemptSecondFactorParams
 ): ClerkResult<SessionVerification, ClerkErrorResponse> {
-  return ClerkApi.session
-    .attemptSecondFactorVerification(sessionId = id, params = params.toFormFields())
-    .onSuccess(::invalidateTokensIfComplete)
+  return attemptResettingTokens {
+    ClerkApi.session.attemptSecondFactorVerification(sessionId = id, params = params.toFormFields())
+  }
+}
+
+private suspend fun Session.attemptResettingTokens(
+  attempt: suspend () -> ClerkResult<SessionVerification, ClerkErrorResponse>
+): ClerkResult<SessionVerification, ClerkErrorResponse> {
+  currentCoroutineContext().ensureActive()
+  val result = withContext(NonCancellable) { attempt().onSuccess(::invalidateTokensIfComplete) }
+  currentCoroutineContext().ensureActive()
+  return result
 }
 
 private fun Session.invalidateTokensIfComplete(verification: SessionVerification) {
