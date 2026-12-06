@@ -70,7 +70,7 @@ public class ReverificationCancellationException internal constructor() :
   Exception("The user closed reverification before verifying their identity.")
 
 internal val ClerkResult.Failure<*>.isReverificationCancelled: Boolean
-  get() = throwable is ReverificationCancelledException
+  get() = throwable is ReverificationCancellationException
 
 internal fun <T : Any, E : Any> withRetryFlag(
   block: suspend (isRetry: Boolean) -> ClerkResult<T, E>
