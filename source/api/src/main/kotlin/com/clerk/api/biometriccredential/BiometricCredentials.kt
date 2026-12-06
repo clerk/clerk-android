@@ -134,6 +134,14 @@ public object BiometricCredentials {
     }
   }
 
+  @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+  public fun currentUserCanReverifyLocally(): Boolean {
+    val userId = Clerk.user?.id ?: return false
+    val candidates = localCredentialCandidates(id = null, identifierHint = null, userId)
+    return candidates is LocalCredentialsResult.Available &&
+      candidates.credentials.any { it.policy == BiometricCredentialPolicy.BIOMETRY_CURRENT_SET }
+  }
+
   /**
    * Enrolls the current app installation as a biometric credential.
    *

@@ -1,7 +1,5 @@
 package com.clerk.ui.reverification
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,7 +8,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,16 +17,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.ui.NavDisplay
 import com.clerk.api.Clerk
 import com.clerk.api.auth.types.Strategy
 import com.clerk.api.session.SessionVerification
+import com.clerk.telemetry.TelemetryEvents
+import com.clerk.telemetry.telemetryPayload
 import com.clerk.ui.R
 import com.clerk.ui.auth.VerificationUiState
 import com.clerk.ui.clerkTestTagsAsResourceIds
+import com.clerk.ui.core.composition.LocalTelemetryCollector
+import com.clerk.ui.core.composition.TelemetryProvider
 import com.clerk.ui.core.footer.DevelopmentModeWarningBackground
 import com.clerk.ui.core.footer.DevelopmentModeWarningBox
 import com.clerk.ui.navigation.clerkNavigationForwardTransition
 import com.clerk.ui.navigation.clerkNavigationPopTransition
+import com.clerk.ui.navigation.rememberClerkNavEntryDecorators
 import com.clerk.ui.signin.help.rememberEmailSupport
 import com.clerk.ui.theme.ClerkMaterialTheme
 import com.clerk.ui.theme.ClerkThemeOverrideProvider
@@ -42,40 +46,66 @@ internal fun ReverificationView(
   onVerified: (sessionId: String) -> Unit,
   onClose: () -> Unit,
 ) {
-  val viewModel = viewModel { ReverificationViewModel(level, sessionId) }
-  val session by Clerk.sessionFlow.collectAsStateWithLifecycle()
-  val snackbarHostState = remember { SnackbarHostState() }
-
-  LaunchedEffect(session?.id, sessionId) { if (session?.id != sessionId) onClose() }
-  LaunchedEffect(viewModel) { viewModel.errors.collect { snackbarHostState.showSnackbar(it) } }
-  val phase = viewModel.phase
-  LaunchedEffect(phase) { if (phase is ReverificationPhase.Complete) onVerified(phase.sessionId) }
-  BackHandler(enabled = viewModel.backStack.size > 1) { viewModel.navigateBack() }
-
   ClerkThemeOverrideProvider(clerkTheme = null) {
     ClerkMaterialTheme {
-      DevelopmentModeWarningBox(
-        modifier =
-          Modifier.fillMaxSize()
-            .clerkTestTagsAsResourceIds()
-            .background(ClerkMaterialTheme.colors.background),
-        background = DevelopmentModeWarningBackground.White,
-      ) {
-        val chrome =
-          ReverificationChrome(
-            snackbarHostState = snackbarHostState,
-            canGoBack = viewModel.backStack.size > 1,
-            onBack = { if (!viewModel.navigateBack()) onClose() },
-            onClose = onClose,
-          )
-        when (phase) {
-          ReverificationPhase.Starting,
-          is ReverificationPhase.Complete -> Spinner()
-          is ReverificationPhase.Failed -> ReverificationFailedScreen(chrome, phase.message)
-          ReverificationPhase.Ready -> ReverificationNavigation(viewModel, chrome)
+      TelemetryProvider {
+        DevelopmentModeWarningBox(
+          modifier =
+            Modifier.fillMaxSize()
+              .clerkTestTagsAsResourceIds()
+              .background(ClerkMaterialTheme.colors.background),
+          background = DevelopmentModeWarningBackground.White,
+        ) {
+          ReverificationContent(level, sessionId, onVerified, onClose)
         }
       }
     }
+  }
+}
+
+@Composable
+private fun ReverificationContent(
+  level: SessionVerification.Level,
+  sessionId: String?,
+  onVerified: (sessionId: String) -> Unit,
+  onClose: () -> Unit,
+) {
+  val viewModel = viewModel { ReverificationViewModel(level, sessionId) }
+  val state by viewModel.state.collectAsStateWithLifecycle()
+  val session by Clerk.sessionFlow.collectAsStateWithLifecycle()
+  val snackbarHostState = remember { SnackbarHostState() }
+  val telemetry = LocalTelemetryCollector.current
+
+  LaunchedEffect(Unit) {
+    telemetry.record(
+      TelemetryEvents.viewDidAppear(
+        viewName = "ReverificationView",
+        payload = telemetryPayload("level" to level.value),
+      )
+    )
+  }
+  LaunchedEffect(session?.id, sessionId) { if (session?.id != sessionId) onClose() }
+  LaunchedEffect(state.errorMessage) {
+    state.errorMessage?.let {
+      snackbarHostState.showSnackbar(it)
+      viewModel.clearError()
+    }
+  }
+  val phase = state.phase
+  LaunchedEffect(phase) { if (phase is ReverificationPhase.Complete) onVerified(phase.sessionId) }
+
+  val chrome =
+    ReverificationChrome(
+      snackbarHostState = snackbarHostState,
+      canGoBack = state.backStack.size > 1,
+      onBack = { if (!viewModel.navigateBack()) onClose() },
+      onClose = onClose,
+    )
+  when (phase) {
+    ReverificationPhase.Starting,
+    is ReverificationPhase.Complete -> Spinner()
+    is ReverificationPhase.Failed -> ReverificationFailedScreen(chrome, phase.message)
+    ReverificationPhase.Ready -> ReverificationNavigation(state, viewModel, chrome)
   }
 }
 
@@ -88,35 +118,33 @@ private fun Spinner() {
 
 @Composable
 private fun ReverificationNavigation(
+  state: ReverificationUiState,
   viewModel: ReverificationViewModel,
   chrome: ReverificationChrome,
 ) {
-  val destination = viewModel.backStack.lastOrNull() ?: return
-  var depth by remember { mutableIntStateOf(viewModel.backStack.size) }
-  var isPop by remember { mutableStateOf(false) }
-  if (viewModel.backStack.size != depth) {
-    isPop = viewModel.backStack.size < depth
-    depth = viewModel.backStack.size
-  }
-  AnimatedContent(
-    targetState = destination,
-    transitionSpec = {
-      if (isPop) clerkNavigationPopTransition() else clerkNavigationForwardTransition()
+  NavDisplay(
+    backStack = state.backStack,
+    entryDecorators = rememberClerkNavEntryDecorators(),
+    transitionSpec = { clerkNavigationForwardTransition() },
+    popTransitionSpec = { clerkNavigationPopTransition() },
+    predictivePopTransitionSpec = { clerkNavigationPopTransition() },
+    onBack = { viewModel.navigateBack() },
+    entryProvider = { destination ->
+      NavEntry(destination) { ReverificationDestinationView(it, state, viewModel, chrome) }
     },
-    label = "reverification",
-  ) {
-    ReverificationDestinationView(it, viewModel, chrome)
-  }
+  )
 }
 
 @Composable
 private fun ReverificationDestinationView(
   destination: ReverificationDestination,
+  state: ReverificationUiState,
   viewModel: ReverificationViewModel,
   chrome: ReverificationChrome,
 ) {
   when (destination) {
-    is ReverificationDestination.FactorEntry -> FactorView(destination, viewModel, chrome)
+    is ReverificationDestination.FactorEntry ->
+      FactorView(destination, state.screen, viewModel, chrome)
     is ReverificationDestination.AlternativeMethods ->
       ReverificationAlternativeMethodsScreen(
         chrome = chrome,
@@ -132,13 +160,13 @@ private fun ReverificationDestinationView(
       ReverificationNewPasswordScreen(
         chrome = chrome,
         reason = destination.reason,
-        newPassword = viewModel.newPassword,
-        confirmNewPassword = viewModel.confirmNewPassword,
-        signOutOfOtherSessions = viewModel.signOutOfOtherSessions,
-        error = viewModel.newPasswordError,
+        newPassword = state.newPassword.password,
+        confirmNewPassword = state.newPassword.confirmation,
+        signOutOfOtherSessions = state.newPassword.signOutOfOtherSessions,
+        error = state.newPassword.error,
         onNewPasswordChange = viewModel::updateNewPassword,
-        onConfirmNewPasswordChange = { viewModel.confirmNewPassword = it },
-        onSignOutOfOtherSessionsChange = { viewModel.signOutOfOtherSessions = it },
+        onConfirmNewPasswordChange = viewModel::updateNewPasswordConfirmation,
+        onSignOutOfOtherSessionsChange = viewModel::updateSignOutOfOtherSessions,
         onContinue = {
           viewModel.navigate(
             ReverificationDestination.FactorEntry(
@@ -159,6 +187,7 @@ private fun ReverificationDestinationView(
 @Composable
 private fun FactorView(
   destination: ReverificationDestination.FactorEntry,
+  state: ReverificationScreenState,
   viewModel: ReverificationViewModel,
   chrome: ReverificationChrome,
 ) {
@@ -167,9 +196,8 @@ private fun FactorView(
     viewModel.navigate(ReverificationDestination.AlternativeMethods(factor, stage))
   }
     .takeIf { !factor.isResetPasswordFactor && viewModel.alternativeFactors(factor, stage).any() }
-  val state = viewModel.screen
   when (factor.strategyType) {
-    Strategy.Password -> PasswordFactorView(viewModel, chrome, onUseAnotherMethod)
+    Strategy.Password -> PasswordFactorView(state, viewModel, chrome, onUseAnotherMethod)
     Strategy.Passkey -> {
       LaunchedEffect(destination) { viewModel.attemptAutomatically(factor, stage) }
       ReverificationPasskeyScreen(
@@ -202,23 +230,24 @@ private fun FactorView(
         onUseAnotherMethod = onUseAnotherMethod,
       )
     }
-    else -> CodeFactorView(destination, viewModel, chrome, onUseAnotherMethod)
+    else -> CodeFactorView(destination, state.codeState, viewModel, chrome, onUseAnotherMethod)
   }
 }
 
 @Composable
 private fun PasswordFactorView(
+  state: ReverificationScreenState,
   viewModel: ReverificationViewModel,
   chrome: ReverificationChrome,
   onUseAnotherMethod: (() -> Unit)?,
 ) {
   var password by rememberSaveable { mutableStateOf("") }
   val resetFactor = viewModel.resetPasswordFactor
-  val reason = viewModel.screen.passwordResetReason
+  val reason = state.passwordResetReason
   ReverificationPasswordScreen(
     chrome = chrome,
     password = password,
-    state = viewModel.screen,
+    state = state,
     onPasswordChange = {
       password = it
       viewModel.clearFieldError()
@@ -237,12 +266,12 @@ private fun PasswordFactorView(
 @Composable
 private fun CodeFactorView(
   destination: ReverificationDestination.FactorEntry,
+  codeState: VerificationUiState,
   viewModel: ReverificationViewModel,
   chrome: ReverificationChrome,
   onUseAnotherMethod: (() -> Unit)?,
 ) {
   val (factor, stage) = destination
-  val codeState = viewModel.screen.codeState
   LaunchedEffect(destination) { viewModel.sendCodeIfNeeded(factor, stage) }
   ReverificationCodeScreen(
     chrome = chrome,

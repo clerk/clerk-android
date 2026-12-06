@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import com.clerk.api.auth.types.Strategy
 import com.clerk.api.network.model.factor.Factor
 import com.clerk.ui.ClerkTestTags
@@ -47,6 +49,7 @@ import com.clerk.ui.theme.ClerkMaterialTheme
 import com.clerk.ui.util.TextIconHelper
 import com.clerk.ui.util.formattedAsPhoneNumberIfPossible
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 
 @Composable
 private fun ReverificationScaffold(
@@ -427,6 +430,67 @@ internal fun ReverificationFailedScreen(chrome: ReverificationChrome, message: S
       onClick = chrome.onClose,
       configuration =
         ClerkButtonDefaults.configuration(style = ClerkButtonConfiguration.ButtonStyle.Secondary),
+    )
+  }
+}
+
+@Composable
+private fun PreviewChrome(content: @Composable (ReverificationChrome) -> Unit) {
+  ClerkMaterialTheme {
+    content(
+      ReverificationChrome(
+        snackbarHostState = remember { SnackbarHostState() },
+        canGoBack = false,
+        onBack = {},
+        onClose = {},
+      )
+    )
+  }
+}
+
+@PreviewLightDark
+@Composable
+private fun PreviewReverificationPasswordScreen() {
+  PreviewChrome {
+    ReverificationPasswordScreen(
+      chrome = it,
+      password = "",
+      state = ReverificationScreenState(),
+      onPasswordChange = {},
+      onSubmit = {},
+      onResetPassword = null,
+      onUseAnotherMethod = {},
+    )
+  }
+}
+
+@PreviewLightDark
+@Composable
+private fun PreviewReverificationCodeScreen() {
+  PreviewChrome {
+    ReverificationCodeScreen(
+      chrome = it,
+      factor = Factor(strategy = Strategy.EmailCode.value, safeIdentifier = "sam@clerk.dev"),
+      codeState = VerificationUiState.Idle,
+      onCodeChange = {},
+      onResend = {},
+      onUseAnotherMethod = {},
+    )
+  }
+}
+
+@PreviewLightDark
+@Composable
+private fun PreviewReverificationAlternativeMethodsScreen() {
+  PreviewChrome {
+    ReverificationAlternativeMethodsScreen(
+      chrome = it,
+      factors =
+        persistentListOf(
+          Factor(strategy = Strategy.Password.value),
+          Factor(strategy = Strategy.PhoneCode.value, safeIdentifier = "+15555550100"),
+        ),
+      onSelect = {},
     )
   }
 }

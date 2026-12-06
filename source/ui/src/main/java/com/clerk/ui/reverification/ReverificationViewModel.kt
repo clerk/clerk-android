@@ -1,14 +1,9 @@
 package com.clerk.ui.reverification
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.clerk.api.Clerk
 import com.clerk.api.auth.types.Strategy
-import com.clerk.api.biometriccredential.BiometricCredentialAvailability
 import com.clerk.api.credentials.resolvedCredentialFlowMessage
 import com.clerk.api.credentials.shouldSuppressAutomaticCredentialFlowError
 import com.clerk.api.credentials.shouldSuppressCredentialFlowError
@@ -40,10 +35,15 @@ import com.clerk.ui.auth.VerificationUiState
 import com.clerk.ui.auth.isBiometricCredentialCancellation
 import com.clerk.ui.core.error.isIncorrectCode
 import com.clerk.ui.core.log.ClerkLog
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -64,6 +64,21 @@ internal data class ReverificationScreenState(
   val codeState: VerificationUiState = VerificationUiState.Idle,
 )
 
+internal data class NewPasswordState(
+  val password: String = "",
+  val confirmation: String = "",
+  val signOutOfOtherSessions: Boolean = false,
+  val error: String? = null,
+)
+
+internal data class ReverificationUiState(
+  val phase: ReverificationPhase = ReverificationPhase.Starting,
+  val backStack: List<ReverificationDestination> = emptyList(),
+  val screen: ReverificationScreenState = ReverificationScreenState(),
+  val newPassword: NewPasswordState = NewPasswordState(),
+  val errorMessage: String? = null,
+)
+
 @Suppress("TooManyFunctions")
 internal class ReverificationViewModel(
   private val level: SessionVerification.Level,
@@ -71,32 +86,22 @@ internal class ReverificationViewModel(
   private val currentSession: () -> Session? = { Clerk.session },
   private val prefersPassword: () -> Boolean = { Clerk.prefersPasswordSignIn },
   private val hasLocalBiometricCredential: () -> Boolean = {
-    Clerk.biometricCredentials.currentUserLocalAvailability() ==
-      BiometricCredentialAvailability.Available
+    Clerk.biometricCredentials.currentUserCanReverifyLocally()
   },
+  private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
-  var phase: ReverificationPhase by mutableStateOf(ReverificationPhase.Starting)
-    private set
+  private val _state = MutableStateFlow(ReverificationUiState())
+  val state: StateFlow<ReverificationUiState> = _state.asStateFlow()
 
-  var screen: ReverificationScreenState by mutableStateOf(ReverificationScreenState())
-    private set
-
-  val backStack = mutableStateListOf<ReverificationDestination>()
-
-  var newPassword by mutableStateOf("")
-  var confirmNewPassword by mutableStateOf("")
-  var signOutOfOtherSessions by mutableStateOf(false)
-  var newPasswordError: String? by mutableStateOf(null)
-    private set
-
-  private val errorMessages = Channel<String>(Channel.BUFFERED)
-  val errors = errorMessages.receiveAsFlow()
+  private val screen: ReverificationScreenState
+    get() = _state.value.screen
 
   private var session: Session? = null
   private var verification: SessionVerification? = null
   private var biometricAvailable = false
-  private val codesSent = mutableSetOf<String>()
-  private var lastCodeSent: String? = null
+  private val challengeOrder = Mutex()
+  private var challengeGeneration = 0
+  private var currentCodeChallenge: String? = null
   private val automaticAttempts = mutableSetOf<ReverificationDestination>()
 
   init {
@@ -106,12 +111,12 @@ internal class ReverificationViewModel(
   private suspend fun start() {
     val session = currentSession()?.takeIf { it.id == sessionId } ?: return
     this.session = session
-    biometricAvailable = withContext(Dispatchers.IO) { hasLocalBiometricCredential() }
+    biometricAvailable = withContext(ioDispatcher) { hasLocalBiometricCredential() }
     when (val result = session.startVerification(level)) {
       is ClerkResult.Success -> handle(result.value)
       is ClerkResult.Failure -> {
         ClerkLog.e("Failed to start reverification: ${result.errorMessage}")
-        phase = ReverificationPhase.Failed(result.errorMessage)
+        setPhase(ReverificationPhase.Failed(result.errorMessage))
       }
     }
   }
@@ -120,17 +125,17 @@ internal class ReverificationViewModel(
     this.verification = verification
     when (verification.status) {
       SessionVerification.Status.NEEDS_FIRST_FACTOR -> {
-        if (phase == ReverificationPhase.Ready) return
+        if (_state.value.phase == ReverificationPhase.Ready) return
         showRoot(ReverificationStage.FIRST_FACTOR)
       }
       SessionVerification.Status.NEEDS_SECOND_FACTOR -> showRoot(ReverificationStage.SECOND_FACTOR)
       SessionVerification.Status.COMPLETE -> {
         val session = session ?: return
         session.fetchToken(GetTokenOptions(skipCache = true))
-        phase = ReverificationPhase.Complete(session.id)
+        setPhase(ReverificationPhase.Complete(session.id))
       }
       SessionVerification.Status.UNKNOWN ->
-        phase = ReverificationPhase.Failed(UNKNOWN_STATUS_MESSAGE)
+        setPhase(ReverificationPhase.Failed(UNKNOWN_STATUS_MESSAGE))
     }
   }
 
@@ -139,10 +144,33 @@ internal class ReverificationViewModel(
       ReverificationFactors.startingFactor(availableFactors(stage), stage, prefersPassword())?.let {
         ReverificationDestination.FactorEntry(it, stage)
       } ?: ReverificationDestination.GetHelp
-    backStack.clear()
-    backStack.add(root)
-    screen = ReverificationScreenState()
-    phase = ReverificationPhase.Ready
+    _state.update {
+      it.copy(
+        phase = ReverificationPhase.Ready,
+        backStack = listOf(root),
+        screen = ReverificationScreenState(),
+      )
+    }
+  }
+
+  private fun setPhase(phase: ReverificationPhase) {
+    _state.update { it.copy(phase = phase) }
+  }
+
+  private fun setScreen(transform: (ReverificationScreenState) -> ReverificationScreenState) {
+    _state.update { it.copy(screen = transform(it.screen)) }
+  }
+
+  private val topDestination: ReverificationDestination?
+    get() = _state.value.backStack.lastOrNull()
+
+  private fun setScreenWhileOn(
+    destination: ReverificationDestination?,
+    transform: (ReverificationScreenState) -> ReverificationScreenState,
+  ) {
+    _state.update {
+      if (it.backStack.lastOrNull() == destination) it.copy(screen = transform(it.screen)) else it
+    }
   }
 
   fun availableFactors(stage: ReverificationStage): List<Factor> {
@@ -161,117 +189,144 @@ internal class ReverificationViewModel(
     get() = ReverificationFactors.resetPasswordFactor(verification?.supportedFirstFactors.orEmpty())
 
   fun navigate(destination: ReverificationDestination) {
-    backStack.add(destination)
-    screen = ReverificationScreenState()
+    _state.update {
+      it.copy(backStack = it.backStack + destination, screen = ReverificationScreenState())
+    }
   }
 
   fun navigateBack(): Boolean {
-    if (backStack.size <= 1) return false
-    backStack.removeAt(backStack.lastIndex)
-    screen = ReverificationScreenState()
+    if (_state.value.backStack.size <= 1) return false
+    _state.update {
+      it.copy(backStack = it.backStack.dropLast(1), screen = ReverificationScreenState())
+    }
     return true
   }
 
   fun clearFieldError() {
-    if (screen.fieldError != null || screen.passwordResetReason != null) {
-      screen = screen.copy(fieldError = null, passwordResetReason = null)
-    }
+    setScreen { it.copy(fieldError = null, passwordResetReason = null) }
   }
 
   fun resetCodeState() {
-    screen = screen.copy(codeState = VerificationUiState.Idle)
+    setScreen { it.copy(codeState = VerificationUiState.Idle) }
+  }
+
+  fun clearError() {
+    _state.update { it.copy(errorMessage = null) }
   }
 
   fun updateNewPassword(value: String) {
-    newPassword = value
-    newPasswordError = null
+    updateNewPasswordState { it.copy(password = value, error = null) }
+  }
+
+  fun updateNewPasswordConfirmation(value: String) {
+    updateNewPasswordState { it.copy(confirmation = value) }
+  }
+
+  fun updateSignOutOfOtherSessions(value: Boolean) {
+    updateNewPasswordState { it.copy(signOutOfOtherSessions = value) }
+  }
+
+  private fun updateNewPasswordState(transform: (NewPasswordState) -> NewPasswordState) {
+    _state.update { it.copy(newPassword = transform(it.newPassword)) }
+  }
+
+  private fun showError(message: String) {
+    _state.update { it.copy(errorMessage = message) }
   }
 
   fun verifyPassword(password: String) = runOnce { session ->
+    val submittedOn = topDestination
     when (val result = session.verifyWithPassword(password)) {
       is ClerkResult.Success -> {
-        screen = ReverificationScreenState()
+        setScreen { ReverificationScreenState() }
         handle(result.value)
       }
       is ClerkResult.Failure ->
-        screen =
+        setScreenWhileOn(submittedOn) {
           ReverificationScreenState(
             fieldError = result.errorMessage,
             passwordResetReason =
               PasswordResetReason.of(result).takeIf { resetPasswordFactor != null },
           )
+        }
     }
   }
 
   fun verifyBackupCode(code: String) = runOnce { session ->
+    val submittedOn = topDestination
     when (val result = session.verifyWithBackupCode(code.trim())) {
       is ClerkResult.Success -> {
-        screen = ReverificationScreenState()
+        setScreen { ReverificationScreenState() }
         handle(result.value)
       }
-      is ClerkResult.Failure -> screen = ReverificationScreenState(fieldError = result.errorMessage)
+      is ClerkResult.Failure ->
+        setScreenWhileOn(submittedOn) {
+          ReverificationScreenState(fieldError = result.errorMessage)
+        }
     }
   }
 
   fun sendCodeIfNeeded(factor: Factor, stage: ReverificationStage) {
-    val key = codeKey(factor, stage)
     if (factor.strategyType == Strategy.Totp) return
-    if (key in codesSent && lastCodeSent == key) return
+    if (currentCodeChallenge == codeKey(factor, stage)) return
     sendCode(factor, stage)
   }
 
   fun sendCode(factor: Factor, stage: ReverificationStage) {
     val session = session ?: return
     val key = codeKey(factor, stage)
-    lastCodeSent = null
-    screen = screen.copy(codeState = VerificationUiState.Idle)
+    val generation = startChallenge(codeChallenge = key)
+    resetCodeState()
     viewModelScope.launch {
-      when (val result = prepare(session, factor, stage)) {
-        null -> Unit
-        is ClerkResult.Success -> {
-          codesSent += key
-          lastCodeSent = key
-        }
-        is ClerkResult.Failure -> {
-          ClerkLog.e("Failed to send a reverification code: ${result.errorMessage}")
-          errorMessages.send(result.errorMessage)
-        }
+      val result = challengeOrder.withLock {
+        if (challengeGeneration == generation) prepare(session, factor, stage) else null
+      }
+      if (result is ClerkResult.Failure) {
+        if (challengeGeneration == generation) currentCodeChallenge = null
+        ClerkLog.e("Failed to send a reverification code: ${result.errorMessage}")
+        showError(result.errorMessage)
       }
     }
+  }
+
+  private fun startChallenge(codeChallenge: String?): Int {
+    currentCodeChallenge = codeChallenge
+    return ++challengeGeneration
   }
 
   fun verifyCode(factor: Factor, stage: ReverificationStage, code: String) {
     val session = session ?: return
     if (screen.codeState == VerificationUiState.Verifying) return
-    screen = screen.copy(codeState = VerificationUiState.Verifying)
+    setScreen { it.copy(codeState = VerificationUiState.Verifying) }
+    val submittedOn = topDestination
     viewModelScope.launch {
-      when (val result = attemptCode(session, factor, stage, code)) {
-        null -> screen = screen.copy(codeState = VerificationUiState.Idle)
+      val newPassword = _state.value.newPassword
+      when (val result = attemptCode(session, factor, stage, code, newPassword)) {
+        null -> setScreenWhileOn(submittedOn) { it.copy(codeState = VerificationUiState.Idle) }
         is ClerkResult.Success -> {
-          screen = screen.copy(codeState = VerificationUiState.Verified)
+          setScreen { it.copy(codeState = VerificationUiState.Verified) }
           handle(result.value)
         }
-        is ClerkResult.Failure -> onCodeFailure(factor, result)
+        is ClerkResult.Failure -> onCodeFailure(factor, submittedOn, result)
       }
     }
   }
 
-  private suspend fun onCodeFailure(
+  private fun onCodeFailure(
     factor: Factor,
+    submittedOn: ReverificationDestination?,
     failure: ClerkResult.Failure<ClerkErrorResponse>,
   ) {
     when {
       factor.isResetPasswordFactor && failure.paramName == "password" -> {
-        newPasswordError = failure.errorMessage
-        val top = backStack.lastOrNull()
-        if (top is ReverificationDestination.FactorEntry && top.factor.isResetPasswordFactor) {
-          navigateBack()
-        }
+        updateNewPasswordState { it.copy(error = failure.errorMessage) }
+        if (topDestination == submittedOn) navigateBack()
       }
-      failure.isIncorrectCode -> screen = screen.copy(codeState = VerificationUiState.IncorrectCode)
+      failure.isIncorrectCode ->
+        setScreenWhileOn(submittedOn) { it.copy(codeState = VerificationUiState.IncorrectCode) }
       else -> {
-        screen = screen.copy(codeState = VerificationUiState.Idle)
-        errorMessages.send(failure.errorMessage)
+        setScreenWhileOn(submittedOn) { it.copy(codeState = VerificationUiState.Idle) }
+        showError(failure.errorMessage)
       }
     }
   }
@@ -290,7 +345,7 @@ internal class ReverificationViewModel(
     stage: ReverificationStage,
     automatic: Boolean,
   ) = runOnce { session ->
-    lastCodeSent = null
+    startChallenge(codeChallenge = null)
     val usesBiometrics = factor.strategyType == Strategy.TrustedDevice
     val result =
       if (usesBiometrics) {
@@ -309,7 +364,7 @@ internal class ReverificationViewModel(
           }
         if (!quiet) {
           ClerkLog.e("Failed to reverify with ${factor.strategy}: ${result.errorMessage}")
-          errorMessages.send(
+          showError(
             if (usesBiometrics) result.errorMessage else result.resolvedCredentialFlowMessage
           )
         }
@@ -320,12 +375,12 @@ internal class ReverificationViewModel(
   private fun runOnce(action: suspend (Session) -> Unit) {
     val session = session ?: return
     if (screen.isLoading) return
-    screen = screen.copy(isLoading = true)
+    setScreen { it.copy(isLoading = true) }
     viewModelScope.launch {
       try {
         action(session)
       } finally {
-        screen = screen.copy(isLoading = false)
+        setScreen { it.copy(isLoading = false) }
       }
     }
   }
@@ -356,6 +411,7 @@ internal class ReverificationViewModel(
     factor: Factor,
     stage: ReverificationStage,
     code: String,
+    newPassword: NewPasswordState,
   ): ClerkResult<SessionVerification, ClerkErrorResponse>? =
     when (factor.strategyType) {
       Strategy.EmailCode -> session.verifyWithEmailCode(code)
@@ -367,9 +423,17 @@ internal class ReverificationViewModel(
         }
       Strategy.Totp -> session.verifyWithTOTP(code)
       Strategy.ResetPasswordEmailCode ->
-        session.verifyWithResetPasswordEmailCode(code, newPassword, signOutOfOtherSessions)
+        session.verifyWithResetPasswordEmailCode(
+          code,
+          newPassword.password,
+          newPassword.signOutOfOtherSessions,
+        )
       Strategy.ResetPasswordPhoneCode ->
-        session.verifyWithResetPasswordPhoneCode(code, newPassword, signOutOfOtherSessions)
+        session.verifyWithResetPasswordPhoneCode(
+          code,
+          newPassword.password,
+          newPassword.signOutOfOtherSessions,
+        )
       else -> null
     }
 

@@ -1,12 +1,18 @@
 package com.clerk.ui.reverification
 
-import android.content.ActivityNotFoundException
+import android.app.Activity
+import android.view.WindowManager
 import com.clerk.api.Clerk
 import com.clerk.api.session.SessionVerification
 import com.clerk.ui.core.log.ClerkLog
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal class ReverificationRequest(
@@ -16,6 +22,7 @@ internal class ReverificationRequest(
 ) {
   internal val outcome = CompletableDeferred<ReverificationOutcome>()
   internal var waiters = 0
+  internal var launch: Job? = null
 
   val isFinished: Boolean
     get() = outcome.isCompleted
@@ -29,7 +36,10 @@ internal fun interface ReverificationDisplay {
   suspend fun show(request: ReverificationRequest): Boolean
 }
 
-internal class ReverificationPresenter(private val display: ReverificationDisplay) {
+internal class ReverificationPresenter(
+  private val display: ReverificationDisplay,
+  private val launchScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+) {
   private val lock = Any()
   private var active: ReverificationRequest? = null
 
@@ -45,7 +55,7 @@ internal class ReverificationPresenter(private val display: ReverificationDispla
         is Step.Wait -> step.request.awaitEnd()
         is Step.Join -> return awaitOutcome(step.request)
         is Step.Show -> {
-          if (!display.show(step.request)) end(step.request, ReverificationOutcome.NOT_PRESENTED)
+          launch(step.request)
           return awaitOutcome(step.request)
         }
       }
@@ -85,6 +95,21 @@ internal class ReverificationPresenter(private val display: ReverificationDispla
       }
     }
 
+  private fun launch(request: ReverificationRequest) {
+    request.launch = launchScope.launch {
+      val shown =
+        try {
+          display.show(request)
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          ClerkLog.w("Couldn't show the reverification screen: ${e.message}")
+          false
+        }
+      if (!shown) end(request, ReverificationOutcome.NOT_PRESENTED)
+    }
+  }
+
   private suspend fun awaitOutcome(request: ReverificationRequest): ReverificationOutcome =
     try {
       request.outcome.await()
@@ -92,7 +117,9 @@ internal class ReverificationPresenter(private val display: ReverificationDispla
       val abandoned =
         synchronized(lock) {
           request.waiters -= 1
-          request.waiters == 0 && !request.isFinished
+          (request.waiters == 0 && !request.isFinished).also {
+            if (it && active === request) active = null
+          }
         }
       if (abandoned) end(request, ReverificationOutcome.CANCELLED)
     }
@@ -102,6 +129,7 @@ internal class ReverificationPresenter(private val display: ReverificationDispla
       if (active === request) active = null
     }
     request.outcome.complete(outcome)
+    request.launch?.cancel()
   }
 
   private sealed interface Step {
@@ -123,16 +151,19 @@ internal object ActivityReverificationDisplay : ReverificationDisplay {
   override suspend fun show(request: ReverificationRequest): Boolean =
     withContext(Dispatchers.Main.immediate) {
       val activity =
-        Clerk.foregroundActivity?.takeUnless { it.isFinishing || it.isDestroyed }
+        Clerk.foregroundActivity?.takeIf { it.canLaunchReverification }
           ?: return@withContext false.also {
             ClerkLog.w("Couldn't show the reverification screen: the app shows no activity.")
           }
-      try {
-        activity.startActivity(ReverificationActivity.intent(activity, request.id))
-        true
-      } catch (e: ActivityNotFoundException) {
-        ClerkLog.w("Couldn't show the reverification screen: ${e.message}")
-        false
-      }
+      activity.startActivity(
+        ReverificationActivity.intent(activity, request.id, secure = activity.isSecure)
+      )
+      true
     }
 }
+
+private val Activity.isSecure: Boolean
+  get() = window?.attributes?.flags?.and(WindowManager.LayoutParams.FLAG_SECURE) != 0
+
+internal val Activity.canLaunchReverification: Boolean
+  get() = !isDestroyed && (!isFinishing || this is ReverificationActivity)

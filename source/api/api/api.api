@@ -2284,6 +2284,7 @@ public final class com/clerk/api/biometriccredential/BiometricCredentials {
 	public final fun availability (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun availability$default (Lcom/clerk/api/biometriccredential/BiometricCredentials;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun currentUserAvailability (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun currentUserCanReverifyLocally ()Z
 	public final fun currentUserLocalAvailability ()Lcom/clerk/api/biometriccredential/BiometricCredentialAvailability;
 	public final fun enroll (Ljava/lang/String;Ljava/lang/String;Lcom/clerk/api/biometriccredential/BiometricCredentialPolicy;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun enroll$default (Lcom/clerk/api/biometriccredential/BiometricCredentials;Ljava/lang/String;Ljava/lang/String;Lcom/clerk/api/biometriccredential/BiometricCredentialPolicy;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;

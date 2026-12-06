@@ -19,16 +19,17 @@ import com.clerk.api.session.reverificationRequiredOrNull
  *
  * ```kotlin
  * val result = Clerk.reverify { user.delete() }
- * if ((result as? ClerkResult.Failure)?.throwable is ReverificationCancelledException) {
+ * if ((result as? ClerkResult.Failure)?.throwable is ReverificationCancellationException) {
  *   // The user closed the reverification screen.
  * }
  * ```
  *
  * @return The result of running [block] again after the user verifies. When the user closes the
  *   screen, or a different session becomes active before [block] runs again, a failure whose
- *   [ClerkResult.Failure.throwable] is a [ReverificationCancelledException]. Otherwise, the result
- *   of the first run: when it doesn't ask for reverification, when no one is signed in, or when
- *   your app shows no activity to open the screen over.
+ *   [ClerkResult.Failure.throwable] is a [ReverificationCancellationException]. A failure with an
+ *   [IllegalStateException] when it asks for reverification and no one is signed in. Otherwise, the
+ *   result of the first run: when it doesn't ask for reverification, or when your app shows no
+ *   activity to open the screen over.
  */
 public suspend fun <T : Any, E : Any> Clerk.reverify(
   block: suspend () -> ClerkResult<T, E>
@@ -50,7 +51,7 @@ public suspend fun <T : Any, E : Any> Clerk.reverify(
  *
  * @return Success when the user has verified within [reverification], before the call or on the
  *   screen. When the user closes the screen, or a different session becomes active while it shows,
- *   a failure whose [ClerkResult.Failure.throwable] is a [ReverificationCancelledException]. A
+ *   a failure whose [ClerkResult.Failure.throwable] is a [ReverificationCancellationException]. A
  *   failure with an [IllegalArgumentException] when [reverification] is a
  *   [ReverificationConfig.Custom] whose level is unknown or whose `afterMinutes` isn't positive,
  *   and with an [IllegalStateException] when no one is signed in or your app shows no activity to
@@ -65,7 +66,7 @@ public suspend fun Clerk.reverify(
  * reverification screen before verifying, or when a different session becomes active while it
  * shows.
  */
-public class ReverificationCancelledException :
+public class ReverificationCancellationException internal constructor() :
   Exception("The user closed reverification before verifying their identity.")
 
 internal data class SignedInIdentity(val clientId: String?, val sessionId: String?)
@@ -80,7 +81,7 @@ internal class Reverifier(
   private val currentIdentity: () -> SignedInIdentity,
   private val present:
     suspend (SessionVerification.Level, SignedInIdentity) -> ReverificationOutcome,
-  private val isSatisfied: (ReverificationConfig) -> Boolean = { false },
+  private val isSatisfied: (ReverificationConfig, SignedInIdentity) -> Boolean = { _, _ -> false },
 ) {
   suspend fun verify(reverification: ReverificationConfig): ClerkResult<Unit, Nothing> {
     val identity = currentIdentity()
@@ -89,7 +90,8 @@ internal class Reverifier(
       level == null -> ClerkResult.unknownFailure(IllegalArgumentException(UNSUPPORTED_MESSAGE))
       identity.sessionId == null ->
         ClerkResult.unknownFailure(IllegalStateException(NOT_SIGNED_IN_MESSAGE))
-      isSatisfied(reverification) -> ClerkResult.success(Unit)
+      isSatisfied(reverification, identity) ->
+        if (currentIdentity() == identity) ClerkResult.success(Unit) else cancelled()
       else ->
         when (present(level, identity)) {
           ReverificationOutcome.VERIFIED ->
@@ -106,7 +108,9 @@ internal class Reverifier(
     val first = block()
     val required = (first as? ClerkResult.Failure)?.reverificationRequiredOrNull()
     return when {
-      required == null || identity.sessionId == null -> first
+      required == null -> first
+      identity.sessionId == null ->
+        ClerkResult.unknownFailure(IllegalStateException(NOT_SIGNED_IN_MESSAGE))
       currentIdentity() != identity -> cancelled()
       else ->
         when (present(required.level, identity)) {
@@ -119,7 +123,7 @@ internal class Reverifier(
   }
 
   private fun cancelled(): ClerkResult.Failure<Nothing> =
-    ClerkResult.unknownFailure(ReverificationCancelledException())
+    ClerkResult.unknownFailure(ReverificationCancellationException())
 
   companion object {
     private const val UNSUPPORTED_MESSAGE =
@@ -134,7 +138,11 @@ internal class Reverifier(
           SignedInIdentity(clientId = Clerk.clientFlow.value?.id, sessionId = Clerk.session?.id)
         },
         present = ReverificationPresenter.shared::present,
-        isSatisfied = { Clerk.session?.checkAuthorization(reverification = it) == true },
+        isSatisfied = { reverification, identity ->
+          Clerk.session
+            ?.takeIf { it.id == identity.sessionId }
+            ?.checkAuthorization(reverification = reverification) == true
+        },
       )
   }
 }

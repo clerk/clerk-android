@@ -19,6 +19,7 @@ class ReverifierTest {
   private var outcome = ReverificationOutcome.VERIFIED
   private var duringPresent: () -> Unit = {}
   private var satisfied = false
+  private var duringCheck: () -> Unit = {}
 
   private val reverifier =
     Reverifier(
@@ -28,7 +29,10 @@ class ReverifierTest {
         duringPresent()
         outcome
       },
-      isSatisfied = { satisfied },
+      isSatisfied = { _, _ ->
+        duringCheck()
+        satisfied
+      },
     )
 
   private val apiReverificationRequired =
@@ -89,7 +93,7 @@ class ReverifierTest {
 
     val result = reverifier.run { apiReverificationRequired.also { runs++ } }
 
-    assertTrue((result as ClerkResult.Failure).throwable is ReverificationCancelledException)
+    assertTrue((result as ClerkResult.Failure).throwable is ReverificationCancellationException)
     assertEquals(1, runs)
   }
 
@@ -105,12 +109,12 @@ class ReverifierTest {
   }
 
   @Test
-  fun noSignedInSessionReturnsTheOriginalFailureWithoutPresenting() = runTest {
+  fun noSignedInSessionFailsWithoutPresenting() = runTest {
     identity = SignedInIdentity(clientId = "client_1", sessionId = null)
 
     val result = reverifier.run { apiReverificationRequired }
 
-    assertSame(apiReverificationRequired, result)
+    assertTrue((result as ClerkResult.Failure).throwable is IllegalStateException)
     assertTrue(presented.isEmpty())
   }
 
@@ -121,7 +125,7 @@ class ReverifierTest {
 
     val result = reverifier.run { apiReverificationRequired.also { runs++ } }
 
-    assertTrue((result as ClerkResult.Failure).throwable is ReverificationCancelledException)
+    assertTrue((result as ClerkResult.Failure).throwable is ReverificationCancellationException)
     assertEquals(1, runs)
   }
 
@@ -132,7 +136,7 @@ class ReverifierTest {
       apiReverificationRequired
     }
 
-    assertTrue((result as ClerkResult.Failure).throwable is ReverificationCancelledException)
+    assertTrue((result as ClerkResult.Failure).throwable is ReverificationCancellationException)
     assertTrue(presented.isEmpty())
   }
 
@@ -190,6 +194,17 @@ class ReverifierTest {
   }
 
   @Test
+  fun aRequirementSatisfiedForASessionThatIsNoLongerActiveIsCancelled() = runTest {
+    satisfied = true
+    duringCheck = { identity = signedIn.copy(sessionId = "sess_2") }
+
+    val result = reverifier.verify(ReverificationConfig.Strict)
+
+    assertTrue((result as ClerkResult.Failure).throwable is ReverificationCancellationException)
+    assertTrue(presented.isEmpty())
+  }
+
+  @Test
   fun anUnsatisfiedRequirementPresentsAtItsLevel() = runTest {
     val result = reverifier.verify(ReverificationConfig.StrictMfa)
 
@@ -203,7 +218,7 @@ class ReverifierTest {
 
     val result = reverifier.verify(ReverificationConfig.Lax)
 
-    assertTrue((result as ClerkResult.Failure).throwable is ReverificationCancelledException)
+    assertTrue((result as ClerkResult.Failure).throwable is ReverificationCancellationException)
   }
 
   @Test
@@ -212,7 +227,7 @@ class ReverifierTest {
 
     val result = reverifier.verify(ReverificationConfig.Strict)
 
-    assertTrue((result as ClerkResult.Failure).throwable is ReverificationCancelledException)
+    assertTrue((result as ClerkResult.Failure).throwable is ReverificationCancellationException)
   }
 
   @Test
