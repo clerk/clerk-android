@@ -103,7 +103,7 @@ class BiometricCredentialLocalStoreTest {
     BiometricCredentialPendingCleanupStore.add("user_2")
 
     assertEquals(setOf("user_1", "user_2"), BiometricCredentialPendingCleanupStore.all())
-    assertTrue(fileStore.dataFile.readText().contains("[\"user_1\",\"user_2\"]"))
+    assertTrue(fileStore.dataFile.readText().contains("""["user_1","user_2"]"""))
 
     BiometricCredentialPendingCleanupStore.remove("user_1")
     BiometricCredentialPendingCleanupStore.remove("user_2")

@@ -160,6 +160,8 @@
     <string name="rename_passkey">Passkey umbenennen</string>
     <string name="you_can_change_the_passkey_name">Sie können den Passkey-Namen ändern, um ihn leichter zu finden</string>
     <string name="name_of_passkey">Name des Passkeys</string>
+    <string name="passkey_not_found">Passkey nicht gefunden</string>
+    <string name="failed_to_read_the_selected_image">Das ausgewählte Bild konnte nicht gelesen werden</string>
     <string name="choose_how_you_d_like_to_receive_your_two_step_verification_code">Wählen Sie, wie Sie Ihren Zwei-Faktor-Bestätigungscode erhalten möchten.</string>
     <string name="authenticator_application">Authentifizierungs-App</string>
     <string name="sms_code">SMS-Code</string>

@@ -160,6 +160,8 @@
     <string name="rename_passkey">إعادة تسمية مفتاح المرور</string>
     <string name="you_can_change_the_passkey_name">يمكنك تغيير اسم مفتاح المرور لتسهيل العثور عليه</string>
     <string name="name_of_passkey">اسم مفتاح المرور</string>
+    <string name="passkey_not_found">لم يتم العثور على مفتاح المرور</string>
+    <string name="failed_to_read_the_selected_image">تعذّر قراءة الصورة المحددة</string>
     <string name="choose_how_you_d_like_to_receive_your_two_step_verification_code">اختر كيف تريد استلام رمز التحقق بخطوتين.</string>
     <string name="authenticator_application">تطبيق المصادقة</string>
     <string name="sms_code">رمز الرسائل النصية</string>

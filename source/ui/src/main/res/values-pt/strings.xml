@@ -160,6 +160,8 @@
     <string name="rename_passkey">Renomear chave de acesso</string>
     <string name="you_can_change_the_passkey_name">Você pode alterar o nome da chave de acesso para encontrá-la mais facilmente</string>
     <string name="name_of_passkey">Nome da chave de acesso</string>
+    <string name="passkey_not_found">Chave de acesso não encontrada</string>
+    <string name="failed_to_read_the_selected_image">Não foi possível ler a imagem selecionada</string>
     <string name="choose_how_you_d_like_to_receive_your_two_step_verification_code">Escolha como você gostaria de receber seu código de verificação em duas etapas.</string>
     <string name="authenticator_application">Aplicativo autenticador</string>
     <string name="sms_code">Código SMS</string>
