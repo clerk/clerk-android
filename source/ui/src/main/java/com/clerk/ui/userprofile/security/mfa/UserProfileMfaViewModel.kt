@@ -47,6 +47,7 @@ internal class UserProfileMfaViewModel : ViewModel() {
   }
 
   fun deleteTotp() {
+    _state.value = State.Loading
     guardUser({ _state.value = State.Error("User does not exist") }) { user ->
       viewModelScope.launch {
         user
@@ -64,7 +65,12 @@ internal class UserProfileMfaViewModel : ViewModel() {
     _state.value = State.Idle
   }
 
+  fun clearError(reported: State.Error) {
+    _state.compareAndSet(reported, State.Idle)
+  }
+
   fun deletePhoneNumber(phoneNumber: PhoneNumber) {
+    _state.value = State.Loading
     viewModelScope.launch {
       phoneNumber
         .delete()

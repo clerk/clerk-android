@@ -25,11 +25,16 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 
 @Composable
-internal fun UserProfileMfaSection(modifier: Modifier = Modifier, onAdd: () -> Unit) {
+internal fun UserProfileMfaSection(
+  onError: (String?) -> Unit,
+  modifier: Modifier = Modifier,
+  onAdd: () -> Unit,
+) {
   val user by Clerk.userFlow.collectAsStateWithLifecycle()
   UserProfileMfaSectionImpl(
     modifier = modifier,
     mfaItems = buildMfaItemList(user?.phoneNumbers.orEmpty()),
+    onError = onError,
     onAdd = onAdd,
   )
 }
@@ -37,6 +42,7 @@ internal fun UserProfileMfaSection(modifier: Modifier = Modifier, onAdd: () -> U
 @Composable
 private fun UserProfileMfaSectionImpl(
   mfaItems: ImmutableList<MfaItem>,
+  onError: (String?) -> Unit,
   modifier: Modifier = Modifier,
   onAdd: () -> Unit,
 ) {
@@ -59,7 +65,11 @@ private fun UserProfileMfaSectionImpl(
       }
       Column(modifier = Modifier.fillMaxWidth().padding(start = dp24)) {
         mfaItems.forEachIndexed { index, mfaItem ->
-          UserProfileMfaRow(style = mfaItem.style, isDefault = mfaItem.isDefault)
+          UserProfileMfaRow(
+            style = mfaItem.style,
+            onError = onError,
+            isDefault = mfaItem.isDefault,
+          )
           if (index < mfaItems.lastIndex) {
             Spacers.Vertical.Spacer16()
           }
@@ -118,6 +128,7 @@ private fun Preview() {
         MfaItem(style = Style.Sms(PhoneNumber(id = "1", "+15555550100")), isDefault = false),
         MfaItem(style = Style.BackupCodes),
       ),
+    onError = {},
     onAdd = {},
   )
 }

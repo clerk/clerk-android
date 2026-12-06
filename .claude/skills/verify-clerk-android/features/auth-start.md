@@ -13,7 +13,7 @@ A signed-out user opens AuthView and sees the start screen, where they enter an 
 - Launch the app signed out and tap `Sign in`.
 - Launch the app signed out and tap `Sign in full screen`. The sign-in screen has no close button.
 - Open the sign-in screen from an app that already knows the phone number. The screen opens with that number in it.
-- After `Sign in`, tap the close button at the top of the sign-in screen to go back to the home.
+- After `Sign in`, tap the close button at the top of the sign-in screen to go back to the home. System back closes it too, through the `BackHandler` that the home sets around that AuthView (`e2e/src/main/java/com/clerk/e2e/MainActivity.kt`). No committed spec presses it.
 
 ## Driving it with verify
 

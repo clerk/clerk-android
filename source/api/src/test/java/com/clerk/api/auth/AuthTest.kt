@@ -73,6 +73,7 @@ class AuthTest {
     setForceOrganizationSelection(false)
     SessionTokenFetcher.shared.reset()
     SessionTokenFetcher.shared.clearSignedOutSessions()
+    Clerk.stateStore.reset()
   }
 
   @Test
@@ -368,6 +369,39 @@ class AuthTest {
     coVerify(exactly = 1) { sessionApi.removeSession(firstSession.id) }
     coVerify(exactly = 1) { RestoreCredentials.clearSilently() }
   }
+
+  @Test
+  fun `signOut with session ID keeps a stale same-second client response from relisting it`() =
+    runTest {
+      val firstSession = testSession("sess_1")
+      val secondSession = testSession("sess_2")
+      val sessionApi = mockk<SessionApi>()
+      val clientApi = mockk<ClientApi>()
+      mockkObject(ClerkApi)
+      mockkObject(RestoreCredentials)
+      every { ClerkApi.session } returns sessionApi
+      every { ClerkApi.client } returns clientApi
+      coEvery { RestoreCredentials.clearSilently() } returns Unit
+      coEvery { sessionApi.removeSession(firstSession.id) } returns
+        ClerkResult.success(firstSession)
+      coEvery { clientApi.get(any()) } returns
+        ClerkResult.apiFailure(ClerkErrorResponse(errors = emptyList()))
+      val clientBeforeSignOut =
+        Client(
+          id = "client_123",
+          sessions = listOf(firstSession, secondSession),
+          lastActiveSessionId = firstSession.id,
+        )
+      Clerk.updateClient(clientBeforeSignOut)
+      val inFlightOrder = Clerk.stateStore.observeResponse(serverDateMillis = 5_000)
+
+      val result = Auth().signOut(sessionId = firstSession.id)
+      Clerk.applyClientResponse(clientBeforeSignOut, inFlightOrder)
+
+      assertTrue(result is ClerkResult.Success)
+      assertEquals(listOf(secondSession), Clerk.client.sessions)
+      assertEquals(secondSession, Clerk.sessionFlow.value)
+    }
 
   @Test
   fun `signOut with session ID clears only that session's cached tokens`() = runTest {

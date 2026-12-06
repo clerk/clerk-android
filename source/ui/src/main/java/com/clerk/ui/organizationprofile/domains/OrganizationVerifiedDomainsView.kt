@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -28,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -538,13 +541,26 @@ private fun EnrollmentModeOptionRow(
   enabled: Boolean,
   onClick: () -> Unit,
 ) {
-  ListCard(modifier = Modifier.clickable(enabled = enabled) { onClick() }) {
+  ListCard(
+    modifier =
+      Modifier.selectable(
+        selected = selected,
+        enabled = enabled,
+        role = Role.RadioButton,
+        onClick = onClick,
+      )
+  ) {
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.Top,
       horizontalArrangement = Arrangement.spacedBy(dp8),
     ) {
-      RadioButton(selected = selected, enabled = enabled, onClick = onClick)
+      RadioButton(
+        selected = selected,
+        enabled = enabled,
+        onClick = null,
+        modifier = Modifier.minimumInteractiveComponentSize(),
+      )
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dp4)) {
         Text(
           text = mode.title(),

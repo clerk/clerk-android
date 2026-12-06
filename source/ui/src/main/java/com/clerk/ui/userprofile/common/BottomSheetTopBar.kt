@@ -15,11 +15,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.clerk.ui.R
 import com.clerk.ui.core.dimens.dp1
 import com.clerk.ui.core.dimens.dp12
 import com.clerk.ui.core.dimens.dp24
 import com.clerk.ui.core.dimens.dp4
+import com.clerk.ui.core.dimens.dp48
 import com.clerk.ui.core.extensions.withSemiBoldWeight
 import com.clerk.ui.theme.ClerkMaterialTheme
 
@@ -30,10 +33,10 @@ internal fun BottomSheetTopBar(title: String, onClosePressed: () -> Unit) {
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.Center,
   ) {
-    IconButton(onClick = {}) {}
+    Spacer(modifier = Modifier.size(dp48))
     Spacer(modifier = Modifier.weight(1f))
     Text(
-      modifier = Modifier.padding(bottom = dp12),
+      modifier = Modifier.padding(bottom = dp12).semantics { heading() },
       text = title,
       style = ClerkMaterialTheme.typography.titleMedium.withSemiBoldWeight(),
       color = ClerkMaterialTheme.colors.foreground,

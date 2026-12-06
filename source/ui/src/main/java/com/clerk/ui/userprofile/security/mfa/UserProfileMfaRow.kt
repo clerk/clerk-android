@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -47,6 +48,7 @@ import kotlinx.collections.immutable.persistentListOf
 @Composable
 internal fun UserProfileMfaRow(
   style: Style,
+  onError: (String?) -> Unit,
   modifier: Modifier = Modifier,
   isDefault: Boolean = false,
   title: String? = null,
@@ -56,6 +58,7 @@ internal fun UserProfileMfaRow(
   val state by viewModel.state.collectAsStateWithLifecycle()
   val userProfileState = LocalUserProfileState.current
 
+  ReportMfaRowError(state, onErrorShown = viewModel::clearError, onError = onError)
   if (state is UserProfileMfaViewModel.State.BackupCodesGenerated) {
     LaunchedEffect(Unit) {
       userProfileState.navigateTo(
@@ -80,11 +83,26 @@ internal fun UserProfileMfaRow(
       Spacer(Modifier.weight(1f))
       MfaMoreMenu(
         style = style,
-        onDeleteTotp = viewModel::deleteTotp,
-        onDeletePhoneNumber = viewModel::deletePhoneNumber,
-        onMakeDefaultSecondFactor = viewModel::makeDefaultSecondFactor,
-        onRegenerateBackupCodes = viewModel::regenerateBackupCodes,
+        enabled = state !is UserProfileMfaViewModel.State.Loading,
+        onAction = { action -> viewModel.perform(action, style) },
       )
+    }
+  }
+}
+
+@Composable
+internal fun ReportMfaRowError(
+  state: UserProfileMfaViewModel.State,
+  onErrorShown: (UserProfileMfaViewModel.State.Error) -> Unit = {},
+  onError: (String?) -> Unit,
+) {
+  val error = state as? UserProfileMfaViewModel.State.Error
+  val currentOnError by rememberUpdatedState(onError)
+  val currentOnErrorShown by rememberUpdatedState(onErrorShown)
+  LaunchedEffect(error) {
+    if (error != null) {
+      currentOnError(error.message)
+      currentOnErrorShown(error)
     }
   }
 }
@@ -183,14 +201,9 @@ internal fun Style.viewModelKey(): String =
   }
 
 @Composable
-private fun MfaMoreMenu(
-  style: Style,
-  onDeleteTotp: () -> Unit,
-  onDeletePhoneNumber: (PhoneNumber) -> Unit,
-  onMakeDefaultSecondFactor: (PhoneNumber?) -> Unit,
-  onRegenerateBackupCodes: () -> Unit,
-) {
+private fun MfaMoreMenu(style: Style, enabled: Boolean, onAction: (MfaAction) -> Unit) {
   ItemMoreMenu(
+    enabled = enabled,
     dropDownItems =
       persistentListOf(
         DropDownItem(
@@ -212,21 +225,23 @@ private fun MfaMoreMenu(
           isHidden = style != Style.BackupCodes,
         ),
       ),
-    onClick = { action ->
-      when (action) {
-        MfaAction.Remove ->
-          when (style) {
-            Style.AuthenticatorApp -> onDeleteTotp()
-            Style.BackupCodes -> {}
-            is Style.Sms -> onDeletePhoneNumber(style.phoneNumber)
-          }
-
-        MfaAction.SetAsDefault -> onMakeDefaultSecondFactor((style as? Style.Sms)?.phoneNumber)
-
-        MfaAction.Regenerate -> onRegenerateBackupCodes()
-      }
-    },
+    onClick = onAction,
   )
+}
+
+private fun UserProfileMfaViewModel.perform(action: MfaAction, style: Style) {
+  when (action) {
+    MfaAction.Remove ->
+      when (style) {
+        Style.AuthenticatorApp -> deleteTotp()
+        Style.BackupCodes -> {}
+        is Style.Sms -> deletePhoneNumber(style.phoneNumber)
+      }
+
+    MfaAction.SetAsDefault -> makeDefaultSecondFactor((style as? Style.Sms)?.phoneNumber)
+
+    MfaAction.Regenerate -> regenerateBackupCodes()
+  }
 }
 
 @PreviewLightDark
@@ -235,12 +250,13 @@ private fun Preview() {
   PreviewUserProfileStateProvider {
     ClerkMaterialTheme {
       Column {
-        UserProfileMfaRow(style = Style.AuthenticatorApp, isDefault = true)
+        UserProfileMfaRow(style = Style.AuthenticatorApp, onError = {}, isDefault = true)
         UserProfileMfaRow(
           style = Style.Sms(phoneNumber = PhoneNumber(id = "1", phoneNumber = "+15555550100")),
+          onError = {},
           title = "Primary",
         )
-        UserProfileMfaRow(style = Style.BackupCodes)
+        UserProfileMfaRow(style = Style.BackupCodes, onError = {})
       }
     }
   }

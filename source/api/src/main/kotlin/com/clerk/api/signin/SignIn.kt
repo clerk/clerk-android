@@ -820,10 +820,21 @@ private constructor(
     /**
      * Creates a new SignIn object with the provided parameters.
      *
+     * The map is posted as given: no `locale` is added and `strategy=passkey` or
+     * `strategy=biometric_credential` is not dispatched to the local credential services.
+     *
      * @param params The raw parameters to create the SignIn object with.
      * @return A [ClerkResult] containing the created [SignIn] object on success, or a
      *   [ClerkErrorResponse] on failure.
      */
+    @Deprecated(
+      message =
+        "Use the Clerk.auth method for your strategy: signIn { }, signInWithPassword { }, " +
+          "signInWithOtp { }, signInWithTicket(), signInWithPasskey() or signInWithBiometrics(). " +
+          "This overload posts the map as given, without the locale or the local passkey and " +
+          "biometric handling, and will be removed in the next major version.",
+      level = DeprecationLevel.WARNING,
+    )
     public suspend fun create(
       params: Map<String, String>
     ): ClerkResult<SignIn, ClerkErrorResponse> {

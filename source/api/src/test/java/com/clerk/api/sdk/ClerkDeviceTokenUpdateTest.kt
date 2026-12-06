@@ -13,6 +13,7 @@ import com.clerk.api.network.model.environment.UserSettings
 import com.clerk.api.network.model.token.TokenResource
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.session.Session
+import com.clerk.api.session.SessionTokenFetcher
 import com.clerk.api.session.SessionTokensCache
 import com.clerk.api.storage.StorageHelper
 import com.clerk.api.storage.StorageKey
@@ -29,8 +30,10 @@ import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
@@ -146,6 +149,54 @@ class ClerkDeviceTokenUpdateTest {
       coVerify(exactly = 1) { Client.getSkippingClientId() }
       coVerify(exactly = 0) { Client.get() }
     }
+
+  @Test
+  fun `updateDeviceToken for a different client unpublishes the signed-in user before the refresh lands`() =
+    runBlocking {
+      val session = signInAsClientA()
+      val newToken = deviceTokenJwt(clientId = "client_b", rotatingToken = "r1")
+      val releaseRefresh = stubGatedRefresh(Client(id = "client_b"))
+      assertEquals(session, Clerk.session)
+
+      val update = CoroutineScope(Dispatchers.Default).async { Clerk.updateDeviceToken(newToken) }
+      coVerify(timeout = ASYNC_TIMEOUT_MS) { Client.getSkippingClientId() }
+
+      assertNull(Clerk.clientFlow.value?.id)
+      assertNull(Clerk.session)
+      assertEquals(0, SessionTokensCache.size)
+      assertEquals(newToken, StorageHelper.loadValue(StorageKey.DEVICE_TOKEN))
+
+      releaseRefresh.complete(Unit)
+      assertTrue(withTimeout(ASYNC_TIMEOUT_MS) { update.await() } is ClerkResult.Success)
+      assertEquals("client_b", Clerk.client.id)
+      val retained = SessionTokenFetcher.shared.getTokenResult(session) as ClerkResult.Failure
+      assertEquals(
+        SessionTokenFetcher.TOKEN_REQUEST_SUPERSEDED_ERROR_CODE,
+        retained.error?.errors?.firstOrNull()?.code,
+      )
+      coVerify(exactly = 0) { Client.get() }
+    }
+
+  @Test
+  fun `updateDeviceToken rotation for the same client keeps the signed-in user`() = runBlocking {
+    val session = signInAsClientA()
+    val rotatedToken = deviceTokenJwt(clientId = "client_a", rotatingToken = "r2")
+    val releaseRefresh =
+      stubGatedRefresh(
+        Client(id = "client_a", sessions = listOf(session), lastActiveSessionId = session.id)
+      )
+
+    val update = CoroutineScope(Dispatchers.Default).async { Clerk.updateDeviceToken(rotatedToken) }
+    coVerify(timeout = ASYNC_TIMEOUT_MS) { Client.getSkippingClientId() }
+
+    assertEquals(session, Clerk.session)
+    assertEquals(1, SessionTokensCache.size)
+    assertEquals(rotatedToken, StorageHelper.loadValue(StorageKey.DEVICE_TOKEN))
+
+    releaseRefresh.complete(Unit)
+    assertTrue(withTimeout(ASYNC_TIMEOUT_MS) { update.await() } is ClerkResult.Success)
+    assertEquals("client_a", Clerk.client.id)
+  }
 
   @OptIn(ExperimentalCoroutinesApi::class)
   @Test
@@ -282,15 +333,9 @@ class ClerkDeviceTokenUpdateTest {
 
   @Test
   fun `setDeviceToken for a different client resets local state and refreshes the client`() {
-    configureClerkForDeviceTokenUpdate()
-    val session = testSession("sess_123")
-    Clerk.updateClient(
-      Client(id = "client_a", sessions = listOf(session), lastActiveSessionId = session.id)
-    )
-    SessionTokensCache.setToken("sess_123", TokenResource(jwt = "jwt_123"))
-    val oldToken = deviceTokenJwt(clientId = "client_a", rotatingToken = "r1")
+    val session = signInAsClientA()
+    val oldToken = StorageHelper.loadValue(StorageKey.DEVICE_TOKEN)
     val newToken = deviceTokenJwt(clientId = "client_b", rotatingToken = "r1")
-    StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, oldToken)
     val releaseRefresh = stubGatedRefresh(Client(id = "client_b"))
     assertEquals(session, Clerk.session)
 
@@ -549,6 +594,20 @@ class ClerkDeviceTokenUpdateTest {
     return release
   }
 
+  private fun signInAsClientA(): Session {
+    configureClerkForDeviceTokenUpdate()
+    val session = testSession("sess_123")
+    Clerk.updateClient(
+      Client(id = "client_a", sessions = listOf(session), lastActiveSessionId = session.id)
+    )
+    SessionTokensCache.setToken("sess_123", TokenResource(jwt = "jwt_123"))
+    StorageHelper.saveValue(
+      StorageKey.DEVICE_TOKEN,
+      deviceTokenJwt(clientId = "client_a", rotatingToken = "r1"),
+    )
+    return session
+  }
+
   private fun startRefreshInFlight(firstToken: String): CompletableDeferred<Unit> {
     configureClerkForDeviceTokenUpdate()
     Clerk.updateClient(Client(id = "client_a"))
@@ -634,6 +693,8 @@ class ClerkDeviceTokenUpdateTest {
     Clerk.clearSessionAndUserState()
     Clerk.updateClient(Client())
     Clerk.updateEnvironment(testEnvironment())
+    SessionTokenFetcher.shared.reset()
+    SessionTokenFetcher.shared.clearSignedOutSessions()
   }
 
   @Suppress("UNCHECKED_CAST")

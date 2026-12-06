@@ -258,7 +258,7 @@ private fun UserProfileSecurityContent(
       HorizontalDivider(thickness = dp1, color = ClerkMaterialTheme.computedColors.border)
     }
     if (configuration.isMfaEnabled) {
-      UserProfileMfaSection(onAdd = onAdd)
+      UserProfileMfaSection(onError = onError, onAdd = onAdd)
       HorizontalDivider(thickness = dp1, color = ClerkMaterialTheme.computedColors.border)
     }
     if ((configuration.sessions.mapNotNull { it.latestActivity }.isNotEmpty())) {

@@ -287,5 +287,5 @@ internal fun parseInviteEmailAddresses(input: String): List<String> {
     .distinct()
 }
 
-private val EMAIL_PATTERN = Regex("^\\S+@\\S+\\.\\S+$")
+private val EMAIL_PATTERN = Regex("""^\S+@\S+\.\S+$""")
 private const val INVITE_EMAIL_MAX_LINES = 4

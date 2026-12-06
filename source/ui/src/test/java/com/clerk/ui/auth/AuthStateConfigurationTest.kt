@@ -2,6 +2,7 @@ package com.clerk.ui.auth
 
 import android.content.SharedPreferences
 import androidx.navigation3.runtime.NavBackStack
+import com.clerk.api.auth.types.Strategy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -157,6 +158,18 @@ class AuthStateConfigurationTest {
       createAuthState(identifierConfig = AuthIdentifierConfig(unsafeMetadata = metadata))
 
     assertEquals(metadata, authState.unsafeMetadata)
+  }
+
+  @Test
+  fun preferredEmailStrategyFollowsConfigChanges() {
+    val authState = createAuthState()
+    assertNull(authState.preferredEmailStrategy)
+
+    authState.applyIdentifierConfig(
+      AuthIdentifierConfig(preferredEmailStrategy = Strategy.EmailCode)
+    )
+
+    assertEquals(Strategy.EmailCode, authState.preferredEmailStrategy)
   }
 
   @Test

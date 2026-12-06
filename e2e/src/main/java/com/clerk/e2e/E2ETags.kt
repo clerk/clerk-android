@@ -4,6 +4,7 @@ internal object E2ETags {
   object Auth {
     const val SIGN_IN = "e2e.auth.signIn"
     const val SIGN_IN_FULL_SCREEN = "e2e.auth.signInFullScreen"
+    const val SIGN_IN_PREFERRING_EMAIL_CODE = "e2e.auth.signInPreferringEmailCode"
     const val SIGNED_IN = "e2e.auth.signedIn"
     const val SIGNED_OUT = "e2e.auth.signedOut"
     const val SIGN_OUT = "e2e.auth.signOut"

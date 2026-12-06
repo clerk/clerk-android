@@ -49,7 +49,7 @@ class DecodeFailureSummaryTest {
       SerializationException(
         "Unexpected JSON token at offset 42: Expected numeric literal at path: " +
           "\$.client.sessions[0].expire_at\n" +
-          "JSON input: {\"last_active_token\":{\"jwt\":\"$token\"}}"
+          """JSON input: {"last_active_token":{"jwt":"$token"}}"""
       )
 
     assertEquals("SerializationException", exception.decodeFailureSummary())

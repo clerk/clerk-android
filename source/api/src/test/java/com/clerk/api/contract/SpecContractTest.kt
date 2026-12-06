@@ -396,7 +396,7 @@ class SpecContractTest {
 
   private fun serializerEntryPoints(dump: String): Set<String> =
     Regex(
-        "public (?:[a-z]+ )*class (\\S+?)(?:\\\$Companion)? [^\\n]*\\{\\n(?:\\t[^\\n]*\\n)*?" +
+        """public (?:[a-z]+ )*class (\S+?)(?:\${'$'}Companion)? [^\n]*\{\n(?:\t[^\n]*\n)*?""" +
           Regex.escape("\tpublic final fun serializer ()Lkotlinx/serialization/KSerializer;")
       )
       .findAll(dump)
