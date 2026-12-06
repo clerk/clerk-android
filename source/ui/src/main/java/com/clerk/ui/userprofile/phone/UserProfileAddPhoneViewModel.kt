@@ -53,7 +53,10 @@ internal class UserProfileAddPhoneViewModel : ViewModel() {
         Clerk.reverify { user.update(User.UpdateParams(primaryPhoneNumberId = phoneNumber.id)) }
           .onSuccess { _state.value = State.SetPhoneAsPrimarySuccess }
           .onFailure {
-            if (it.isReverificationCancelled) return@onFailure
+            if (it.isReverificationCancelled) {
+              _state.value = State.Idle
+              return@onFailure
+            }
             ClerkLog.e("Failed to update primary phone ")
             _state.value = State.Error(it.errorMessage)
           }
@@ -66,7 +69,8 @@ internal class UserProfileAddPhoneViewModel : ViewModel() {
       Clerk.reverify { phoneNumber.delete() }
         .onSuccess { _state.value = State.DeletedPhoneNumber }
         .onFailure {
-          if (!it.isReverificationCancelled) _state.value = State.Error(it.errorMessage)
+          _state.value =
+            if (it.isReverificationCancelled) State.Idle else State.Error(it.errorMessage)
         }
     }
   }

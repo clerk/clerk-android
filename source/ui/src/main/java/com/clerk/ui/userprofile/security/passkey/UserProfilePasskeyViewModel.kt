@@ -42,7 +42,10 @@ internal class UserProfilePasskeyViewModel : ViewModel() {
         Clerk.reverify { user.createPasskey() }
           .onSuccess { _state.value = State.Success }
           .onFailure {
-            if (it.isReverificationCancelled) return@onFailure
+            if (it.isReverificationCancelled) {
+              _state.value = State.Idle
+              return@onFailure
+            }
             ClerkLog.e("Failed to create passkey: ${it.resolvedCredentialFlowMessage}")
             _state.value =
               if (it.shouldSuppressCredentialFlowError) {

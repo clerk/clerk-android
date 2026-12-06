@@ -57,7 +57,10 @@ internal class UserProfileMfaViewModel : ViewModel() {
         Clerk.reverify { user.disableTotp() }
           .onSuccess { _state.value = State.TotpDeleted }
           .onFailure {
-            if (it.isReverificationCancelled) return@onFailure
+            if (it.isReverificationCancelled) {
+              _state.value = State.Idle
+              return@onFailure
+            }
             ClerkLog.e("Error deleting TOTP")
             _state.value = State.Error(it.errorMessage)
           }
@@ -79,7 +82,10 @@ internal class UserProfileMfaViewModel : ViewModel() {
       Clerk.reverify { phoneNumber.delete() }
         .onSuccess { _state.value = State.PhoneNumberDeleted }
         .onFailure {
-          if (it.isReverificationCancelled) return@onFailure
+          if (it.isReverificationCancelled) {
+            _state.value = State.Idle
+            return@onFailure
+          }
           ClerkLog.e("Error deleting phone number: ${it.errorMessage}")
           _state.value = State.Error(it.errorMessage)
         }

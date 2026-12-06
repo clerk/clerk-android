@@ -38,7 +38,8 @@ internal class UserProfileChangePasswordViewModel : ViewModel() {
         Clerk.reverify { user.updatePassword(params) }
           .onSuccess { _state.value = State.Success }
           .onFailure { error ->
-            if (!error.isReverificationCancelled) _state.value = State.Error(error.errorMessage)
+            _state.value =
+              if (error.isReverificationCancelled) State.Idle else State.Error(error.errorMessage)
           }
       }
     }

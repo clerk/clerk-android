@@ -45,7 +45,10 @@ internal class AddConnectedAccountViewModel : ViewModel() {
       Clerk.reverify { externalAccount.delete() }
         .onSuccess { _state.value = State.ConnectedAccountRemoved }
         .onFailure {
-          if (it.isReverificationCancelled) return@onFailure
+          if (it.isReverificationCancelled) {
+            _state.value = State.Idle
+            return@onFailure
+          }
           ClerkLog.e("Failed to remove connected account: ${it.errorMessage}")
           _state.value = State.Error(it.errorMessage)
         }
