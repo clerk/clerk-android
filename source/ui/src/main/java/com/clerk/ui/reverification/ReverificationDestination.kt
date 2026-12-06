@@ -1,10 +1,12 @@
 package com.clerk.ui.reverification
 
+import androidx.navigation3.runtime.NavKey
 import com.clerk.api.auth.types.Strategy
 import com.clerk.api.network.model.error.ClerkErrorResponse
 import com.clerk.api.network.model.factor.Factor
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.session.SessionVerification
+import kotlinx.serialization.Serializable
 
 internal enum class ReverificationStage {
   FIRST_FACTOR,
@@ -32,17 +34,20 @@ internal enum class PasswordResetReason {
   }
 }
 
-internal sealed interface ReverificationDestination {
+internal sealed interface ReverificationDestination : NavKey {
+  @Serializable
   data class FactorEntry(val factor: Factor, val stage: ReverificationStage) :
     ReverificationDestination
 
+  @Serializable
   data class AlternativeMethods(val currentFactor: Factor, val stage: ReverificationStage) :
     ReverificationDestination
 
+  @Serializable
   data class NewPassword(val resetFactor: Factor, val reason: PasswordResetReason) :
     ReverificationDestination
 
-  data object GetHelp : ReverificationDestination
+  @Serializable data object GetHelp : ReverificationDestination
 }
 
 internal object ReverificationFactors {

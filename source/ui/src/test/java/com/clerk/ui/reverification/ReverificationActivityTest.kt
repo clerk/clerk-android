@@ -1,6 +1,7 @@
 package com.clerk.ui.reverification
 
 import android.app.Activity
+import android.view.WindowManager
 import androidx.test.core.app.ApplicationProvider
 import com.clerk.api.Clerk
 import com.clerk.api.biometriccredential.BiometricCredentialAvailability
@@ -14,6 +15,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
@@ -39,11 +42,13 @@ class ReverificationActivityTest {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
   private val host = Robolectric.buildActivity(Activity::class.java).setup().get()
   private val sessions = MutableStateFlow<Session?>(null)
+  private var foreground: Activity = host
 
   @Before
   fun setUp() {
+    ShadowChoreographer.setPaused(true)
     mockkObject(Clerk)
-    every { Clerk.foregroundActivity } returns host
+    every { Clerk.foregroundActivity } answers { foreground }
     every { Clerk.sessionFlow } returns sessions
     every { Clerk.session } answers { sessions.value }
     every { Clerk.isInitialized } returns MutableStateFlow(true)
@@ -63,11 +68,14 @@ class ReverificationActivityTest {
     unmockkAll()
   }
 
-  private fun present(sessionId: String = "sess_1"): Deferred<ReverificationOutcome> =
+  private fun present(
+    sessionId: String = "sess_1",
+    level: SessionVerification.Level = SessionVerification.Level.SECOND_FACTOR,
+  ): Deferred<ReverificationOutcome> =
     scope
       .async {
         ReverificationPresenter.shared.present(
-          SessionVerification.Level.SECOND_FACTOR,
+          level,
           SignedInIdentity(clientId = "client_1", sessionId = sessionId),
         )
       }
@@ -91,11 +99,17 @@ class ReverificationActivityTest {
   @Test
   fun aScreenForASessionThatIsNoLongerSignedInClosesAsCancelled() {
     val outcome = present()
-    val activity = launchStartedScreen()
-    ShadowLooper.idleMainLooper()
+    val controller =
+      Robolectric.buildActivity(
+          ReverificationActivity::class.java,
+          shadowOf(host).nextStartedActivity,
+        )
+        .setup()
+    ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
 
-    assertTrue(activity.isFinishing)
+    assertTrue(controller.get().isFinishing)
     assertEquals(ReverificationOutcome.CANCELLED, outcome.getCompleted())
+    controller.pause().stop().destroy()
   }
 
   @Test
@@ -131,5 +145,58 @@ class ReverificationActivityTest {
     ShadowLooper.idleMainLooper()
 
     assertTrue(activity.isFinishing)
+  }
+
+  @Test
+  fun aCallerWaitingAtAnotherLevelOpensItsScreenOverTheClosingOne() {
+    sessions.value = mockk(relaxed = true) { every { id } returns "sess_1" }
+    val first = present()
+    val closing = launchStartedScreen()
+    foreground = closing
+    present(level = SessionVerification.Level.MULTI_FACTOR)
+
+    closing.finish()
+    ShadowLooper.idleMainLooper()
+
+    assertEquals(ReverificationOutcome.CANCELLED, first.getCompleted())
+    assertEquals(
+      ReverificationActivity::class.java.name,
+      shadowOf(closing).nextStartedActivity?.component?.className,
+    )
+  }
+
+  @Test
+  fun aSecureHostOpensASecureScreen() {
+    sessions.value = mockk(relaxed = true) { every { id } returns "sess_1" }
+    host.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    present()
+
+    val screen = launchStartedScreen()
+
+    assertTrue(screen.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+  }
+
+  @Test
+  fun aHostWithoutScreenshotProtectionOpensAnUnprotectedScreen() {
+    sessions.value = mockk(relaxed = true) { every { id } returns "sess_1" }
+    present()
+
+    val screen = launchStartedScreen()
+
+    assertEquals(0, screen.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
+  }
+
+  @Test
+  fun anActivityThatRefusesTheLaunchReturnsNotPresented() {
+    foreground =
+      mockk(relaxed = true) {
+        every { isFinishing } returns false
+        every { isDestroyed } returns false
+        every { startActivity(any()) } throws SecurityException("Not allowed")
+      }
+
+    val outcome = present()
+
+    assertEquals(ReverificationOutcome.NOT_PRESENTED, outcome.getCompleted())
   }
 }

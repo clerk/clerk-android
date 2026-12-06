@@ -1,7 +1,11 @@
 package com.clerk.ui.reverification
 
 import com.clerk.api.session.SessionVerification
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -17,7 +21,10 @@ class ReverificationPresenterTest {
   private val shown = mutableListOf<ReverificationRequest>()
   private var canShow = true
   private val presenter =
-    ReverificationPresenter(display = { request -> canShow.also { if (it) shown += request } })
+    ReverificationPresenter(
+      display = { request -> canShow.also { if (it) shown += request } },
+      launchScope = CoroutineScope(Dispatchers.Unconfined),
+    )
 
   private fun TestScope.presentAsync(
     level: SessionVerification.Level = SessionVerification.Level.SECOND_FACTOR,
@@ -72,6 +79,23 @@ class ReverificationPresenterTest {
     assertEquals(1, shown.size)
     presenter.dismiss(shown.single())
     retry.await()
+  }
+
+  @Test
+  fun aScreenThatFailsToOpenReturnsNotPresentedAndFreesTheSlot() = runTest {
+    val failing =
+      ReverificationPresenter(
+        display = { error("The system refused the launch.") },
+        launchScope = CoroutineScope(Dispatchers.Unconfined),
+      )
+
+    val outcome = failing.present(SessionVerification.Level.SECOND_FACTOR, identity)
+
+    assertEquals(ReverificationOutcome.NOT_PRESENTED, outcome)
+    assertEquals(
+      ReverificationOutcome.NOT_PRESENTED,
+      failing.present(SessionVerification.Level.SECOND_FACTOR, identity),
+    )
   }
 
   @Test
@@ -144,5 +168,84 @@ class ReverificationPresenterTest {
     assertSame(request, presenter.request(request.id))
     presenter.complete(request, verifiedSessionId = "sess_1")
     assertEquals(ReverificationOutcome.VERIFIED, second.await())
+  }
+
+  @Test
+  fun cancellingTheCallerWhileTheScreenOpensFreesTheSlot() = runTest {
+    val opening = CompletableDeferred<Boolean>()
+    val opened = mutableListOf<ReverificationRequest>()
+    val slowPresenter =
+      ReverificationPresenter(
+        display = { request ->
+          opened += request
+          opening.await()
+        },
+        launchScope = CoroutineScope(Dispatchers.Unconfined),
+      )
+    val caller = async { slowPresenter.present(SessionVerification.Level.SECOND_FACTOR, identity) }
+    runCurrent()
+    val request = opened.single()
+
+    caller.cancel()
+    runCurrent()
+
+    assertEquals(ReverificationOutcome.CANCELLED, request.outcome.await())
+    assertNull(slowPresenter.request(request.id))
+    opening.complete(true)
+    val next = async { slowPresenter.present(SessionVerification.Level.SECOND_FACTOR, identity) }
+    runCurrent()
+    assertEquals(2, opened.size)
+    slowPresenter.dismiss(opened[1])
+    assertEquals(ReverificationOutcome.CANCELLED, next.await())
+  }
+
+  @Test
+  fun cancellingTheCallerThatOpensTheScreenStillOpensItForAnotherCaller() = runTest {
+    val opening = CompletableDeferred<Boolean>()
+    val opened = mutableListOf<ReverificationRequest>()
+    val slowPresenter =
+      ReverificationPresenter(
+        display = { request ->
+          opening.await()
+          opened += request
+          true
+        },
+        launchScope = CoroutineScope(Dispatchers.Unconfined),
+      )
+    val first = async { slowPresenter.present(SessionVerification.Level.SECOND_FACTOR, identity) }
+    runCurrent()
+    val second = async { slowPresenter.present(SessionVerification.Level.SECOND_FACTOR, identity) }
+    runCurrent()
+
+    first.cancel()
+    runCurrent()
+    opening.complete(true)
+    runCurrent()
+
+    val request = opened.single()
+    assertFalse(request.isFinished)
+    slowPresenter.complete(request, verifiedSessionId = "sess_1")
+    assertEquals(ReverificationOutcome.VERIFIED, second.await())
+  }
+
+  @Test
+  fun aRequestWhoseOnlyCallerLeftBeforeTheLaunchNeverOpensTheScreen() = runTest {
+    val launches = StandardTestDispatcher()
+    val opened = mutableListOf<ReverificationRequest>()
+    val queuedPresenter =
+      ReverificationPresenter(
+        display = { request -> true.also { opened += request } },
+        launchScope = CoroutineScope(launches),
+      )
+    val caller = async {
+      queuedPresenter.present(SessionVerification.Level.SECOND_FACTOR, identity)
+    }
+    runCurrent()
+
+    caller.cancel()
+    runCurrent()
+    launches.scheduler.runCurrent()
+
+    assertTrue(opened.isEmpty())
   }
 }
