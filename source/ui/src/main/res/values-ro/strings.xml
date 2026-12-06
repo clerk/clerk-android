@@ -256,6 +256,8 @@
     <string name="rename_passkey">Redenumește cheia de acces</string>
     <string name="you_can_change_the_passkey_name">Poți schimba numele cheii de acces pentru a o găsi mai ușor</string>
     <string name="name_of_passkey">Numele cheii de acces</string>
+    <string name="passkey_not_found">Cheia de acces nu a fost găsită</string>
+    <string name="failed_to_read_the_selected_image">Imaginea selectată nu a putut fi citită</string>
     <string name="choose_how_you_d_like_to_receive_your_two_step_verification_code">Alege cum vrei să primești codul de verificare în doi pași.</string>
     <string name="authenticator_application">Aplicație de autentificare</string>
     <string name="sms_code">Cod SMS</string>

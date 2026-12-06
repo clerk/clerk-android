@@ -14,6 +14,10 @@ import java.nio.charset.StandardCharsets
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -655,17 +659,18 @@ private fun jwtWithClaims(
   fva: List<Int>? = null,
   issuedAtSeconds: Long? = null,
 ): String {
-  val payload = buildList {
-    add("\"sid\":\"$sid\"")
-    orgId?.let { add("\"org_id\":\"$it\"") }
-    fea?.let { add("\"fea\":\"$it\"") }
-    pla?.let { add("\"pla\":\"$it\"") }
-    fva?.let { add("\"fva\":[${it.joinToString(",")}]") }
-    issuedAtSeconds?.let { add("\"iat\":$it") }
-    add("\"exp\":4000000000")
+  val payload = buildJsonObject {
+    put("sid", sid)
+    orgId?.let { put("org_id", it) }
+    fea?.let { put("fea", it) }
+    pla?.let { put("pla", it) }
+    fva?.let { put("fva", buildJsonArray { it.forEach(::add) }) }
+    issuedAtSeconds?.let { put("iat", it) }
+    put("exp", 4000000000)
   }
-    .joinToString(",")
-  return "${encode("{\"alg\":\"none\",\"typ\":\"JWT\"}")}.${encode("{$payload}")}.sig"
+    .toString()
+  val header = """{"alg":"none","typ":"JWT"}"""
+  return "${encode(header)}.${encode(payload)}.sig"
 }
 
 private fun encode(value: String): String =

@@ -130,7 +130,7 @@ private fun ReverificationNavigation(
     predictivePopTransitionSpec = { clerkNavigationPopTransition() },
     onBack = { viewModel.navigateBack() },
     entryProvider = { destination ->
-      NavEntry(destination) { ReverificationDestinationView(it, state, viewModel, chrome) }
+      NavEntry(destination) { ReverificationDestinationView(it, viewModel, chrome) }
     },
   )
 }
@@ -138,10 +138,10 @@ private fun ReverificationNavigation(
 @Composable
 private fun ReverificationDestinationView(
   destination: ReverificationDestination,
-  state: ReverificationUiState,
   viewModel: ReverificationViewModel,
   chrome: ReverificationChrome,
 ) {
+  val state by viewModel.state.collectAsStateWithLifecycle()
   when (destination) {
     is ReverificationDestination.FactorEntry ->
       FactorView(destination, state.screen, viewModel, chrome)

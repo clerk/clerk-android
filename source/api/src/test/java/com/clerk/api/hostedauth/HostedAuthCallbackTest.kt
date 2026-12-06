@@ -121,7 +121,7 @@ class HostedAuthCallbackTest {
     assertTrue(result is ClerkResult.Failure)
     val message = (result as ClerkResult.Failure).throwable?.message.orEmpty()
     assertTrue(
-      "Expected \"$message\" to contain \"$expectedFragment\"",
+      """Expected "$message" to contain "$expectedFragment${'"'}""",
       message.contains(expectedFragment),
     )
   }

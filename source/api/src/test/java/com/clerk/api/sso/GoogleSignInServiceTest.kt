@@ -21,6 +21,7 @@ import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.signin.SignIn
 import com.clerk.api.signup.SignUp
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -278,6 +279,46 @@ class GoogleSignInServiceTest {
     val failure = result as ClerkResult.Failure
     assertEquals(ClerkResult.Failure.ErrorType.UNKNOWN, failure.errorType)
     assertSame(exception, failure.throwable)
+  }
+
+  @Test
+  fun `signInWithGoogle fails instead of throwing when the credential cannot be parsed`() =
+    runTest {
+      val exception = stubUnparsableCredential()
+
+      val result = googleSignInService.signInWithGoogle()
+
+      assertTrue(result is ClerkResult.Failure)
+      val failure = result as ClerkResult.Failure
+      assertEquals(ClerkResult.Failure.ErrorType.UNKNOWN, failure.errorType)
+      assertSame(exception, failure.throwable)
+      coVerify(exactly = 0) { auth.createSignUp(any<SignUp.CreateParams.GoogleOneTap>()) }
+    }
+
+  @Test
+  fun `signUpWithGoogle fails instead of throwing when the credential cannot be parsed`() =
+    runTest {
+      val exception = stubUnparsableCredential()
+
+      val result = googleSignInService.signUpWithGoogle()
+
+      assertTrue(result is ClerkResult.Failure)
+      val failure = result as ClerkResult.Failure
+      assertEquals(ClerkResult.Failure.ErrorType.UNKNOWN, failure.errorType)
+      assertSame(exception, failure.throwable)
+      coVerify(exactly = 0) { auth.createSignUp(any<SignUp.CreateParams.GoogleOneTap>()) }
+    }
+
+  private fun stubUnparsableCredential(): GoogleIdTokenParsingException {
+    val exception = GoogleIdTokenParsingException(IllegalArgumentException("not a Google ID token"))
+    every { mockGetCredentialResponse.credential } returns mockCustomCredential
+    every { mockCustomCredential.type } returns
+      GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+    every { mockCustomCredential.data } returns mockBundle
+    coEvery { mockGoogleCredentialManager.getSignInWithGoogleCredential() } returns
+      mockGetCredentialResponse
+    every { mockGoogleCredentialManager.getIdTokenFromCredential(mockBundle) } throws exception
+    return exception
   }
 
   @Test

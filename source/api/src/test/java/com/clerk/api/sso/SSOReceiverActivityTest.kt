@@ -69,6 +69,19 @@ class SSOReceiverActivityTest {
     verify(exactly = 0) { RedirectCoordinator.receiverDelivery(any()) }
   }
 
+  @Test
+  fun opaqueIntentDataIsIgnoredWithoutCrashing() {
+    mockkObject(RedirectCoordinator)
+
+    for (opaque in listOf("mailto:someone@example.com", "clerk:x")) {
+      val activity = createReceiver(Uri.parse(opaque))
+
+      assertNull(Shadows.shadowOf(activity).nextStartedActivity)
+      assertTrue(activity.isFinishing)
+    }
+    verify(exactly = 0) { RedirectCoordinator.receiverDelivery(any()) }
+  }
+
   private fun createReceiver(callbackUri: Uri): SSOReceiverActivity {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val intent = Intent(context, SSOReceiverActivity::class.java).apply { data = callbackUri }

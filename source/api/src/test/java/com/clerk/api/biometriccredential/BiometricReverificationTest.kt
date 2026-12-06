@@ -76,7 +76,7 @@ class BiometricReverificationTest {
       challengeId = "challenge_123",
       biometricCredentialId = "td_123",
       clientData =
-        "{\"purpose\":\"trusted_device_reverification\", \"challenge_id\":\"challenge_123\"}",
+        """{"purpose":"trusted_device_reverification", "challenge_id":"challenge_123"}""",
       expiresAt = 1710000000000,
     )
 

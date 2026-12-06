@@ -258,6 +258,8 @@
     <string name="rename_passkey">Rename passkey</string>
     <string name="you_can_change_the_passkey_name">You can change the passkey name to make it easier to find</string>
     <string name="name_of_passkey">Name of passkey</string>
+    <string name="passkey_not_found">Passkey not found</string>
+    <string name="failed_to_read_the_selected_image">Failed to read the selected image</string>
     <string name="choose_how_you_d_like_to_receive_your_two_step_verification_code">Choose how you’d like to receive your two-step verification code.</string>
     <string name="authenticator_application">Authenticator application</string>
     <string name="sms_code">SMS code</string>

@@ -11,6 +11,7 @@ import com.clerk.api.log.ClerkLogger
 import com.clerk.api.network.ClerkApi
 import com.clerk.api.network.model.error.ClerkErrorResponse
 import com.clerk.api.network.serialization.ClerkResult
+import com.clerk.api.network.serialization.catchingClerkResult
 import com.clerk.api.signin.SignIn
 import com.clerk.api.signup.SignUp
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -22,31 +23,33 @@ internal class GoogleSignInService(
 
   suspend fun signInWithGoogle(
     transferable: Boolean = true
-  ): ClerkResult<OAuthResult, ClerkErrorResponse> {
-    return try {
-      val result = googleCredentialManager.getSignInWithGoogleCredential()
-      handleSignInResult(result.credential, transferable)
-    } catch (e: GetCredentialException) {
-      ClerkLogger.e("Error retrieving Google ID token: ${e.message}")
-      classifyGetCredentialFailure(e, credentialTypes = listOf(SignIn.CredentialType.GOOGLE))
-    } catch (e: CredentialFlowException) {
-      ClerkLogger.e("Google sign-in cannot start: ${e.message}")
-      ClerkResult.unknownFailure(e)
+  ): ClerkResult<OAuthResult, ClerkErrorResponse> =
+    catchingClerkResult(onException = { ClerkLogger.e("Google sign-in failed: ${it.message}") }) {
+      try {
+        val result = googleCredentialManager.getSignInWithGoogleCredential()
+        handleSignInResult(result.credential, transferable)
+      } catch (e: GetCredentialException) {
+        ClerkLogger.e("Error retrieving Google ID token: ${e.message}")
+        classifyGetCredentialFailure(e, credentialTypes = listOf(SignIn.CredentialType.GOOGLE))
+      } catch (e: CredentialFlowException) {
+        ClerkLogger.e("Google sign-in cannot start: ${e.message}")
+        ClerkResult.unknownFailure(e)
+      }
     }
-  }
 
-  suspend fun signUpWithGoogle(): ClerkResult<OAuthResult, ClerkErrorResponse> {
-    return try {
-      val result = googleCredentialManager.getSignInWithGoogleCredential()
-      handleSignUpResult(result.credential)
-    } catch (e: GetCredentialException) {
-      ClerkLogger.e("Error retrieving Google ID token: ${e.message}")
-      classifyGetCredentialFailure(e, credentialTypes = listOf(SignIn.CredentialType.GOOGLE))
-    } catch (e: CredentialFlowException) {
-      ClerkLogger.e("Google sign-up cannot start: ${e.message}")
-      ClerkResult.unknownFailure(e)
+  suspend fun signUpWithGoogle(): ClerkResult<OAuthResult, ClerkErrorResponse> =
+    catchingClerkResult(onException = { ClerkLogger.e("Google sign-up failed: ${it.message}") }) {
+      try {
+        val result = googleCredentialManager.getSignInWithGoogleCredential()
+        handleSignUpResult(result.credential)
+      } catch (e: GetCredentialException) {
+        ClerkLogger.e("Error retrieving Google ID token: ${e.message}")
+        classifyGetCredentialFailure(e, credentialTypes = listOf(SignIn.CredentialType.GOOGLE))
+      } catch (e: CredentialFlowException) {
+        ClerkLogger.e("Google sign-up cannot start: ${e.message}")
+        ClerkResult.unknownFailure(e)
+      }
     }
-  }
 
   suspend fun handleSignInResult(
     credential: Credential,

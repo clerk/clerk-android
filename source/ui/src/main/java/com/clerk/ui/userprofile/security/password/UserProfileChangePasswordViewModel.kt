@@ -13,6 +13,7 @@ import com.clerk.ui.reverification.isReverificationCancelled
 import com.clerk.ui.reverification.reverify
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 internal class UserProfileChangePasswordViewModel : ViewModel() {
@@ -25,6 +26,7 @@ internal class UserProfileChangePasswordViewModel : ViewModel() {
     newPassword: String,
     signOutOfOtherSessions: Boolean,
   ) {
+    _state.value = State.Loading
     guardUser(userDoesNotExist = { _state.value = State.Error("User does not exist") }) { user ->
       viewModelScope.launch {
         val params =
@@ -44,6 +46,12 @@ internal class UserProfileChangePasswordViewModel : ViewModel() {
 
   fun resetState() {
     _state.value = State.Idle
+  }
+
+  fun clearError(shownMessage: String) {
+    _state.update { current ->
+      if (current is State.Error && current.message == shownMessage) State.Idle else current
+    }
   }
 
   sealed interface State {

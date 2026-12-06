@@ -12,6 +12,8 @@ android {
     minSdk = libs.versions.minSdk.get().toInt()
     consumerProguardFiles("consumer-rules.pro")
   }
+
+  testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
 mavenPublishing {
@@ -66,4 +68,6 @@ dependencies {
   testImplementation(libs.kotlin.test)
   testImplementation(libs.kotlin.test.junit)
   testImplementation(libs.ktor.client.mock)
+  testImplementation(libs.kotlinx.coroutines.test)
+  testImplementation(libs.robolectric)
 }

@@ -160,6 +160,8 @@
     <string name="rename_passkey">重命名通行密钥</string>
     <string name="you_can_change_the_passkey_name">您可以更改通行密钥名称以便更容易找到</string>
     <string name="name_of_passkey">通行密钥名称</string>
+    <string name="passkey_not_found">未找到通行密钥</string>
+    <string name="failed_to_read_the_selected_image">无法读取所选图片</string>
     <string name="choose_how_you_d_like_to_receive_your_two_step_verification_code">选择您希望如何接收两步验证码。</string>
     <string name="authenticator_application">身份验证器应用</string>
     <string name="sms_code">短信验证码</string>

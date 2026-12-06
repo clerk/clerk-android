@@ -12,6 +12,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import com.clerk.api.Clerk
 import com.clerk.api.Constants
+import com.clerk.api.auth.types.Strategy
 import com.clerk.api.network.model.factor.Factor
 import com.clerk.api.session.Session
 import com.clerk.api.signin.SignIn
@@ -43,6 +44,9 @@ internal class AuthState(
     private set
 
   var lockPrefilledFields by mutableStateOf(identifierConfig.lockPrefilledFields)
+    private set
+
+  var preferredEmailStrategy by mutableStateOf(identifierConfig.preferredEmailStrategy)
     private set
 
   var identifierConfigVersion by mutableStateOf(0)
@@ -192,6 +196,7 @@ internal class AuthState(
       AuthRoutingContext(
         organizationSelectionIsForced = Clerk.organizationSelectionIsForced,
         lastSubmittedIdentifier = lastSubmittedIdentifier,
+        startingFirstFactor = { it.startingFirstFactorPreferring(preferredEmailStrategy) },
       )
     navigate(authNavigationCommand(input, context), onAuthComplete)
   }
@@ -257,6 +262,7 @@ internal class AuthState(
     persistIdentifiers = config.persistIdentifiers
     unsafeMetadata = config.unsafeMetadata
     lockPrefilledFields = config.lockPrefilledFields
+    preferredEmailStrategy = config.preferredEmailStrategy
 
     val identifierFieldsChanged =
       previousConfig == null ||
@@ -346,6 +352,7 @@ internal data class AuthIdentifierConfig(
   val lockPrefilledFields: Boolean = false,
   val persistIdentifiers: Boolean = true,
   val unsafeMetadata: Map<String, Any>? = null,
+  val preferredEmailStrategy: Strategy? = null,
 )
 
 internal fun authSharedPreferences(context: Context): SharedPreferences {

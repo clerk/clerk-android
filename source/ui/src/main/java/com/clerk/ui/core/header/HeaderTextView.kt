@@ -7,6 +7,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.sp
@@ -27,12 +29,14 @@ internal fun HeaderTextView(text: String, type: HeaderType, modifier: Modifier =
         ClerkMaterialTheme.typography.bodyLarge to ClerkMaterialTheme.colors.mutedForeground
     }
 
+  val semanticsModifier =
+    if (type == HeaderType.Title) Modifier.semantics { heading() } else Modifier
   ClerkMaterialTheme {
     Text(
       text = text,
       style = style,
       color = color,
-      modifier = Modifier.then(modifier),
+      modifier = semanticsModifier.then(modifier),
       textAlign = TextAlign.Center,
     )
   }
