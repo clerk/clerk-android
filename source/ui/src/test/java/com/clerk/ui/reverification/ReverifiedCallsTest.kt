@@ -65,6 +65,7 @@ import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -590,8 +591,14 @@ class ReverifiedCallEdgeCasesTest {
   fun aDeviceTheScreenAlreadySignedOutCountsAsSignedOutOnTheRetry() =
     runTest(dispatcher) {
       val session = fixture.session
+      val alsoSignedOut = mockk<Session>(relaxed = true) { every { id } returns "sess_third" }
       every { session.id } returns "sess_other"
-      coEvery { fixture.user.activeSessions() } returns ClerkResult.success(listOf(session))
+      coEvery { fixture.user.activeSessions() } coAnswers
+        {
+          ClerkResult.success(
+            if (fixture.requests < 2) listOf(session, alsoSignedOut) else emptyList()
+          )
+        }
       coEvery { session.revoke() } coAnswers
         {
           if (fixture.requests++ == 0) reverificationRequired else invalidActionForSession
@@ -604,6 +611,115 @@ class ReverifiedCallEdgeCasesTest {
       assertEquals(2, fixture.requests)
       assertEquals(null, error)
       assertEquals(UserProfileSecurityViewModel.State.Success(emptyList()), viewModel.state.value)
+    }
+
+  @Test
+  fun aReloadThatFinishesLateDoesNotBringBackADeviceSignedOutMeanwhile() =
+    runTest(dispatcher) {
+      val first = fixture.session
+      val second = mockk<Session>(relaxed = true) { every { id } returns "sess_second" }
+      every { first.id } returns "sess_other"
+      val lateReload = CompletableDeferred<ClerkResult<List<Session>, ClerkErrorResponse>>()
+      var reloads = 0
+      coEvery { fixture.user.activeSessions() } coAnswers
+        {
+          if (reloads++ == 0) ClerkResult.success(listOf(first, second)) else lateReload.await()
+        }
+      coEvery { first.revoke() } coAnswers
+        {
+          if (fixture.requests++ == 0) reverificationRequired else invalidActionForSession
+        }
+      coEvery { second.revoke() } returns ClerkResult.success(second)
+
+      val viewModel = UserProfileSecurityViewModel()
+      viewModel.signOut(first) {}
+      viewModel.signOut(second) {}
+      lateReload.complete(ClerkResult.success(listOf(second)))
+
+      assertEquals(UserProfileSecurityViewModel.State.Success(emptyList()), viewModel.state.value)
+    }
+
+  @Test
+  fun thisDeviceStaysListedWhenTheSessionChangesDuringTheRejectedRetry() =
+    runTest(dispatcher) {
+      val session = fixture.session
+      val other = mockk<Session>(relaxed = true) { every { id } returns "sess_switched" }
+      every { session.id } returns "sess_1"
+      every { Clerk.session } returns session
+      coEvery { fixture.user.activeSessions() } returns ClerkResult.success(listOf(session))
+      coEvery { session.revoke() } coAnswers
+        {
+          if (fixture.requests++ == 0) {
+            reverificationRequired
+          } else {
+            every { Clerk.session } returns other
+            invalidActionForSession
+          }
+        }
+      var error: String? = null
+
+      val viewModel = UserProfileSecurityViewModel()
+      viewModel.signOut(session) { error = it }
+      every { Clerk.session } returns session
+      viewModel.loadSessions()
+
+      assertEquals("Session is already signed out", error)
+      assertEquals(
+        UserProfileSecurityViewModel.State.Success(listOf(session)),
+        viewModel.state.value,
+      )
+    }
+
+  @Test
+  fun anOlderLoadThatFinishesAfterTheReloadDoesNotBringBackSignedOutDevices() =
+    runTest(dispatcher) {
+      val current = mockk<Session>(relaxed = true) { every { id } returns "sess_current" }
+      val tapped = fixture.session
+      val alsoSignedOut = mockk<Session>(relaxed = true) { every { id } returns "sess_third" }
+      every { tapped.id } returns "sess_other"
+      val olderLoad = CompletableDeferred<ClerkResult<List<Session>, ClerkErrorResponse>>()
+      var loads = 0
+      coEvery { fixture.user.activeSessions() } coAnswers
+        {
+          if (loads++ == 0) olderLoad.await() else ClerkResult.success(listOf(current))
+        }
+      coEvery { tapped.revoke() } coAnswers
+        {
+          if (fixture.requests++ == 0) reverificationRequired else invalidActionForSession
+        }
+
+      val viewModel = UserProfileSecurityViewModel()
+      viewModel.signOut(tapped) {}
+      olderLoad.complete(ClerkResult.success(listOf(current, tapped, alsoSignedOut)))
+
+      assertEquals(
+        UserProfileSecurityViewModel.State.Success(listOf(current)),
+        viewModel.state.value,
+      )
+    }
+
+  @Test
+  fun thisDeviceIsNotCountedAsSignedOutWhenTheRetryIsRejected() =
+    runTest(dispatcher) {
+      val session = fixture.session
+      every { session.id } returns "sess_1"
+      every { Clerk.session } returns session
+      coEvery { fixture.user.activeSessions() } returns ClerkResult.success(listOf(session))
+      coEvery { session.revoke() } coAnswers
+        {
+          if (fixture.requests++ == 0) reverificationRequired else invalidActionForSession
+        }
+      var error: String? = null
+
+      val viewModel = UserProfileSecurityViewModel()
+      viewModel.signOut(session) { error = it }
+
+      assertEquals(2, fixture.requests)
+      assertEquals("Session is already signed out", error)
+      assertEquals(
+        UserProfileSecurityViewModel.State.Success(listOf(session)),
+        viewModel.state.value,
+      )
     }
 
   @Test

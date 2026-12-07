@@ -9,6 +9,7 @@ import com.clerk.api.network.serialization.errorMessage
 import com.clerk.api.network.serialization.onFailure
 import com.clerk.api.network.serialization.onSuccess
 import com.clerk.api.session.Session
+import com.clerk.api.session.isThisDevice
 import com.clerk.api.session.revoke
 import com.clerk.api.user.activeSessions
 import com.clerk.ui.core.common.guardUser
@@ -27,6 +28,9 @@ internal class UserProfileSecurityViewModel : ViewModel() {
   private val _state = MutableStateFlow<State>(State.Idle)
   val state = _state.asStateFlow()
 
+  private val signedOutSessionIds = mutableSetOf<String>()
+  private var loadGeneration = 0
+
   init {
     loadSessions()
   }
@@ -34,35 +38,53 @@ internal class UserProfileSecurityViewModel : ViewModel() {
   fun loadSessions() {
     _state.value = State.Loading
     guardUser({}) { user ->
+      val generation = ++loadGeneration
       viewModelScope.launch {
         user
           .activeSessions()
-          .onSuccess { _state.value = State.Success(it.sortedForDeviceDisplay()) }
-          .onFailure { _state.value = State.Error(it.errorMessage) }
+          .onSuccess { if (generation == loadGeneration) showSessions(it) }
+          .onFailure {
+            if (generation == loadGeneration) _state.value = State.Error(it.errorMessage)
+          }
       }
     }
   }
 
   fun signOut(session: Session, onError: (String?) -> Unit) {
+    val signingOutThisDevice = session.isThisDevice
     viewModelScope.launch {
-      revokeWithReverification(session)
-        .onSuccess {
-          val current = _state.value
-          if (current is State.Success) {
-            _state.value = State.Success(current.sessions.filterNot { it.id == session.id })
+      var signedOutByReverification = false
+      Clerk.reverify(
+          withRetryFlag { isRetry ->
+            val result = session.revoke()
+            if (isRetry && !signingOutThisDevice && result.isInvalidActionForSession) {
+              signedOutByReverification = true
+              ClerkResult.success(session)
+            } else {
+              result
+            }
           }
+        )
+        .onSuccess {
+          removeSession(session)
+          if (signedOutByReverification) loadSessions()
         }
         .onFailure { if (!it.isReverificationCancelled) onError(it.errorMessage) }
     }
   }
 
-  private suspend fun revokeWithReverification(session: Session) =
-    Clerk.reverify(
-      withRetryFlag { isRetry ->
-        val result = session.revoke()
-        if (isRetry && result.isInvalidActionForSession) ClerkResult.success(session) else result
-      }
-    )
+  private fun showSessions(sessions: List<Session>) {
+    _state.value =
+      State.Success(sessions.filterNot { it.id in signedOutSessionIds }.sortedForDeviceDisplay())
+  }
+
+  private fun removeSession(session: Session) {
+    signedOutSessionIds += session.id
+    val current = _state.value
+    if (current is State.Success) {
+      _state.value = State.Success(current.sessions.filterNot { it.id == session.id })
+    }
+  }
 
   private val ClerkResult<Session, ClerkErrorResponse>.isInvalidActionForSession: Boolean
     get() =
