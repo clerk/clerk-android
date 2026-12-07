@@ -1,6 +1,6 @@
 # Session reverification
 
-A signed-in user who can't reverify with their password, such as one whose password showed up in a breach, reverifies the session with a reset password code sent to their verified email address instead. The same step sets a new password. This recipe drives the SDK's API through a small form of the `:e2e` host's own, not the prebuilt reverification screen that `Clerk.reverify` opens, which no recipe covers yet.
+A signed-in user who can't reverify with their password, such as one whose password showed up in a breach, reverifies the session with a reset password code sent to their verified email address instead. The same step sets a new password. This recipe drives the SDK's API through a small form of the `:e2e` host's own, not the prebuilt reverification screen that `Clerk.reverify` opens, which no recipe covers yet. The prebuilt views also wrap every Clerk API call that FAPI gates behind reverification in `Clerk.reverify`, in UserProfileView, OrganizationProfileView's delete, and AuthView's session tasks and biometric enrollment. The screen doesn't open from them yet, because FAPI doesn't ask native clients to reverify, so seeing it there takes a local patch that makes a call return `session_reverification_required`.
 
 ## Sub-features
 
