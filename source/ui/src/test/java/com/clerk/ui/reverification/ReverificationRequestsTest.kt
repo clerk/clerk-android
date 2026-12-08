@@ -57,6 +57,30 @@ class ReverificationRequestsTest : ReverificationViewModelTestBase() {
   }
 
   @Test
+  fun aPasswordErrorForTextTheUserHasSinceChangedIsDropped() = runTest {
+    prefersPassword = true
+    val passwordCheck = CompletableDeferred<Unit>()
+    val viewModel = startedViewModel()
+    coEvery { session.verifyWithPassword(any()) } coAnswers
+      {
+        passwordCheck.await()
+        failure("form_password_incorrect")
+      }
+    advanceUntilIdle()
+    val passwordScreen = viewModel.screen()
+    passwordScreen.updateInput("wrong horse")
+    passwordScreen.verifyPassword()
+    advanceUntilIdle()
+
+    passwordScreen.updateInput("correct horse")
+    passwordCheck.complete(Unit)
+    advanceUntilIdle()
+
+    assertNull(passwordScreen.state.value.fieldError)
+    assertFalse(passwordScreen.state.value.isLoading)
+  }
+
+  @Test
   fun aScreenStaysBusyWithItsCheckWhenTheUserComesBackToIt() = runTest {
     prefersPassword = true
     val passwordCheck = CompletableDeferred<Unit>()

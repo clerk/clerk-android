@@ -63,6 +63,7 @@ internal class ReverificationFactorViewModel(
   fun verifyPassword() {
     val password = _state.value.input
     submit({ it.verifyWithPassword(password) }) { failure ->
+      if (_state.value.input != password) return@submit
       _state.update {
         it.copy(
           fieldError = failure.errorMessage,
@@ -74,8 +75,9 @@ internal class ReverificationFactorViewModel(
   }
 
   fun verifyBackupCode() {
-    val code = _state.value.input.trim()
-    submit({ it.verifyWithBackupCode(code) }) { failure ->
+    val input = _state.value.input
+    submit({ it.verifyWithBackupCode(input.trim()) }) { failure ->
+      if (_state.value.input != input) return@submit
       _state.update { it.copy(fieldError = failure.errorMessage) }
     }
   }
@@ -93,7 +95,9 @@ internal class ReverificationFactorViewModel(
     submit({ session ->
       flow.forgetCodeChallenge()
       if (usesBiometrics) {
-        session.verifyWithBiometrics(level = stage.level)
+        session.verifyWithBiometrics(level = stage.level).also {
+          if (it is ClerkResult.Failure) flow.refreshBiometricAvailability()
+        }
       } else {
         session.verifyWithPasskey(level = stage.level)
       }

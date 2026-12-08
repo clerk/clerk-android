@@ -2,6 +2,8 @@ package com.clerk.ui.reverification
 
 import android.app.Activity
 import android.view.WindowManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import com.clerk.api.Clerk
 import com.clerk.api.session.SessionVerification
 import com.clerk.ui.core.log.ClerkLog
@@ -9,6 +11,7 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -86,7 +89,7 @@ internal class ReverificationPresenter(
               active = it
             }
             .let(Step::Show)
-        current.level == level && current.identity == identity -> {
+        current.identity == identity && current.level.covers(level) -> {
           current.waiters += 1
           Step.Join(current)
         }
@@ -95,18 +98,29 @@ internal class ReverificationPresenter(
     }
 
   private fun launch(request: ReverificationRequest) {
-    request.launch = launchScope.launch {
-      val shown =
-        try {
-          display.show(request)
-        } catch (e: CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          ClerkLog.w("Couldn't show the reverification screen: ${e.message}")
+    val launch =
+      launchScope.launch(start = CoroutineStart.LAZY) {
+        val shown =
+          try {
+            display.show(request)
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            ClerkLog.w("Couldn't show the reverification screen: ${e.message}")
+            false
+          }
+        if (!shown) end(request, ReverificationOutcome.NOT_PRESENTED)
+      }
+    val started =
+      synchronized(lock) {
+        if (request.isFinished) {
           false
+        } else {
+          request.launch = launch
+          true
         }
-      if (!shown) end(request, ReverificationOutcome.NOT_PRESENTED)
-    }
+      }
+    if (started) launch.start() else launch.cancel()
   }
 
   private suspend fun awaitOutcome(request: ReverificationRequest): ReverificationOutcome =
@@ -124,11 +138,13 @@ internal class ReverificationPresenter(
     }
 
   private fun end(request: ReverificationRequest, outcome: ReverificationOutcome) {
-    synchronized(lock) {
-      if (active === request) active = null
-    }
-    request.outcome.complete(outcome)
-    request.launch?.cancel()
+    val launch =
+      synchronized(lock) {
+        if (active === request) active = null
+        request.outcome.complete(outcome)
+        request.launch
+      }
+    launch?.cancel()
   }
 
   private sealed interface Step {
@@ -149,6 +165,7 @@ internal class ReverificationPresenter(
 internal object ActivityReverificationDisplay : ReverificationDisplay {
   override suspend fun show(request: ReverificationRequest): Boolean =
     withContext(Dispatchers.Main.immediate) {
+      if (request.isFinished) return@withContext false
       val activity =
         Clerk.foregroundActivity?.takeIf { it.canLaunchReverification }
           ?: return@withContext false.also {
@@ -165,4 +182,11 @@ private val Activity.isSecure: Boolean
   get() = window?.attributes?.flags?.and(WindowManager.LayoutParams.FLAG_SECURE) != 0
 
 internal val Activity.canLaunchReverification: Boolean
-  get() = !isDestroyed && (!isFinishing || this is ReverificationActivity)
+  get() = !isDestroyed && (this is ReverificationActivity || (!isFinishing && isResumed))
+
+private val Activity.isResumed: Boolean
+  get() =
+    (this as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) ?: true
+
+private fun SessionVerification.Level.covers(level: SessionVerification.Level): Boolean =
+  this == level || this == SessionVerification.Level.MULTI_FACTOR

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import com.clerk.api.Clerk
 import com.clerk.api.auth.types.Strategy
@@ -114,7 +115,61 @@ class ReverificationViewTest {
     composeTestRule.waitUntilExactlyOneExists(hasText(INCORRECT), TIMEOUT_MILLIS)
   }
 
+  @Test
+  fun theKeyboardActionOnABreachedPasswordStartsTheReset() {
+    coEvery { session.startVerification(any()) } returns
+      ClerkResult.success(
+        SessionVerification(
+          id = "sv_1",
+          status = SessionVerification.Status.NEEDS_FIRST_FACTOR,
+          supportedFirstFactors =
+            listOf(
+              Factor(strategy = Strategy.Password.value),
+              Factor(
+                strategy = Strategy.ResetPasswordEmailCode.value,
+                safeIdentifier = "sam+clerk_test@clerk.dev",
+                emailAddressId = "idn_email",
+              ),
+            ),
+        )
+      )
+    coEvery { session.verifyWithPassword(any()) } returns
+      ClerkResult.apiFailure(
+        ClerkErrorResponse(
+          errors = listOf(Error(code = "form_password_pwned", message = PWNED, longMessage = PWNED))
+        )
+      )
+    composeTestRule.setContent {
+      ReverificationView(
+        level = SessionVerification.Level.FIRST_FACTOR,
+        sessionId = "sess_1",
+        onVerified = {},
+        onClose = {},
+      )
+    }
+    composeTestRule.waitUntilExactlyOneExists(
+      hasTestTag(ClerkTestTags.Reverification.password),
+      TIMEOUT_MILLIS,
+    )
+    composeTestRule
+      .onNodeWithTag(ClerkTestTags.Reverification.password)
+      .performTextInput("Pwned-Evidence-0000")
+    composeTestRule.onNodeWithTag(ClerkTestTags.Reverification.continueButton).performClick()
+    composeTestRule.waitUntilExactlyOneExists(
+      hasTestTag(ClerkTestTags.Reverification.resetPasswordButton),
+      TIMEOUT_MILLIS,
+    )
+
+    composeTestRule.onNodeWithTag(ClerkTestTags.Reverification.password).performImeAction()
+
+    composeTestRule.waitUntilExactlyOneExists(
+      hasTestTag(ClerkTestTags.Reverification.newPassword),
+      TIMEOUT_MILLIS,
+    )
+  }
+
   private companion object {
+    const val PWNED = "Password has been found in an online data breach."
     const val INCORRECT = "Password is incorrect. Try again, or use another method."
     const val TIMEOUT_MILLIS = 5_000L
     val NO_TRANSITION = EnterTransition.None togetherWith ExitTransition.None

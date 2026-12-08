@@ -16,9 +16,8 @@ private const val SESSION_REVERIFICATION_REQUIRED = "session_reverification_requ
  * Signals that an action needs the user to verify their identity again before it can run.
  *
  * Report it from your own networking code when your backend rejects a request because the session's
- * verification is too old: return it in a failure with [ClerkResult.unknownFailure], or throw it.
- * Clerk's backend SDKs answer such a request with a 403 response whose body [fromResponseBody]
- * reads.
+ * verification is too old: return it in a failure with [ClerkResult.unknownFailure]. Clerk's
+ * backend SDKs answer such a request with a 403 response whose body [fromResponseBody] reads.
  *
  * ```kotlin
  * if (statusCode == 403) {

@@ -120,8 +120,12 @@ internal object ReverificationFactors {
   }
 
   fun resetPasswordFactor(firstFactors: List<Factor>): Factor? =
-    firstFactors.firstOrNull { it.strategyType == Strategy.ResetPasswordEmailCode }
-      ?: firstFactors.firstOrNull { it.strategyType == Strategy.ResetPasswordPhoneCode }
+    listOf(Strategy.ResetPasswordEmailCode, Strategy.ResetPasswordPhoneCode).firstNotNullOfOrNull {
+      strategy ->
+      firstFactors
+        .filter { it.strategyType == strategy }
+        .minByOrNull { if (it.primary == true) 0 else 1 }
+    }
 }
 
 internal val Factor.isResetPasswordFactor: Boolean
