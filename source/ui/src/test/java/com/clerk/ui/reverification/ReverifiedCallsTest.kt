@@ -64,6 +64,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -121,7 +122,7 @@ class ReverifiedCallsTest(private val call: Any) {
 
   private val fixture = GatedCallFixture(dispatcher)
   private var outcome = ReverificationOutcome.VERIFIED
-  private val presented = mutableListOf<SessionVerification.Level>()
+  private val presented = CopyOnWriteArrayList<SessionVerification.Level>()
 
   @Before
   fun setUp() {
@@ -494,7 +495,7 @@ private val gatedCalls: List<GatedCall> =
       viewModel.setBiometricSignInEnabled(true, "Turn on biometric sign-in", null)
       stateOf(
         { viewModel.state.value },
-        { it.isEnabled && it.error == null },
+        { it.isEnabled && !it.isLoading && it.error == null },
         { !it.isEnabled && !it.isLoading && it.error == null },
       )
     },
@@ -523,7 +524,7 @@ private val gatedCalls: List<GatedCall> =
       viewModel.setBiometricSignInEnabled(false, "Turn off biometric sign-in", null)
       stateOf(
         { viewModel.state.value },
-        { !it.isEnabled && it.error == null },
+        { !it.isEnabled && !it.isLoading && it.error == null },
         { it.isEnabled && !it.isLoading && it.error == null },
       )
     },
@@ -738,7 +739,7 @@ class ReverifiedCallEdgeCasesTest {
     }
 
   @Test
-  fun theAuthenticatorAppSheetClosesOnCancelAndStartsAgainWhenReopened() =
+  fun theAuthenticatorAppViewModelReportsCancellationAndCreatesAgainAfterAcknowledging() =
     runTest(dispatcher) {
       coEvery { fixture.user.createTotp() } coAnswers { fixture.gated(mockk(relaxed = true)) }
       every { Reverifier.shared } returns
