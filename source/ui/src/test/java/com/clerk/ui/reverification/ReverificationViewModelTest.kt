@@ -35,7 +35,9 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -185,6 +187,80 @@ class ReverificationViewModelTest {
     viewModel.navigateBack()
 
     assertEquals(mapOf(passwordEntry to "correct horse"), viewModel.state.value.secretInput)
+  }
+
+  @Test
+  fun choosingAMethodAlreadyOnTheBackStackReturnsToIt() = runTest {
+    prefersPassword = true
+    val viewModel = startedViewModel()
+    advanceUntilIdle()
+    val passwordEntry = viewModel.top!!
+    val emailEntry = ReverificationDestination.FactorEntry(email, ReverificationStage.FIRST_FACTOR)
+    viewModel.updateSecretInput(passwordEntry, "correct horse")
+
+    viewModel.navigate(
+      ReverificationDestination.AlternativeMethods(password, ReverificationStage.FIRST_FACTOR)
+    )
+    viewModel.navigate(emailEntry)
+    viewModel.navigate(
+      ReverificationDestination.AlternativeMethods(email, ReverificationStage.FIRST_FACTOR)
+    )
+    viewModel.navigate(passwordEntry)
+
+    assertEquals(listOf(passwordEntry), viewModel.state.value.backStack)
+    assertEquals(mapOf(passwordEntry to "correct horse"), viewModel.state.value.secretInput)
+  }
+
+  @Test
+  fun aNewPasswordLastsOnlyWhileItsScreenIsOnTheBackStack() = runTest {
+    val viewModel = startedViewModel()
+    advanceUntilIdle()
+    viewModel.navigate(ReverificationDestination.NewPassword(resetEmail, PasswordResetReason.PWNED))
+    viewModel.updateNewPassword("Fresh-Evidence-0000")
+    viewModel.navigate(
+      ReverificationDestination.FactorEntry(resetEmail, ReverificationStage.FIRST_FACTOR)
+    )
+
+    viewModel.navigateBack()
+    assertEquals("Fresh-Evidence-0000", viewModel.state.value.newPassword.password)
+
+    viewModel.navigateBack()
+    assertEquals(NewPasswordState(), viewModel.state.value.newPassword)
+  }
+
+  @Test
+  fun aRequestThatEndsLateLeavesANewerRequestLoading() = runTest {
+    prefersPassword = true
+    val passkey = Factor(strategy = Strategy.Passkey.value)
+    val passwordCheck = CompletableDeferred<Unit>()
+    val passkeyPrompt = CompletableDeferred<Unit>()
+    val viewModel = startedViewModel()
+    coEvery { session.verifyWithPassword(any()) } coAnswers
+      {
+        passwordCheck.await()
+        failure("form_password_incorrect")
+      }
+    coEvery { session.verifyWithPasskey(any()) } coAnswers
+      {
+        passkeyPrompt.await()
+        failure("passkey_cancelled")
+      }
+    advanceUntilIdle()
+    viewModel.verifyPassword("wrong horse")
+    advanceUntilIdle()
+    viewModel.navigate(
+      ReverificationDestination.FactorEntry(passkey, ReverificationStage.FIRST_FACTOR)
+    )
+    viewModel.verifyWithCredential(passkey, ReverificationStage.FIRST_FACTOR)
+    advanceUntilIdle()
+
+    passwordCheck.complete(Unit)
+    advanceUntilIdle()
+
+    assertTrue(viewModel.state.value.screen.isLoading)
+    passkeyPrompt.complete(Unit)
+    advanceUntilIdle()
+    assertFalse(viewModel.state.value.screen.isLoading)
   }
 
   @Test
