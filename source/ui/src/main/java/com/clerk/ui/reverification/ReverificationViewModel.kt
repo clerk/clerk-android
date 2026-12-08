@@ -76,6 +76,7 @@ internal data class ReverificationUiState(
   val backStack: List<ReverificationDestination> = emptyList(),
   val screen: ReverificationScreenState = ReverificationScreenState(),
   val newPassword: NewPasswordState = NewPasswordState(),
+  val secretInput: Map<ReverificationDestination, String> = emptyMap(),
   val errorMessage: String? = null,
 )
 
@@ -149,6 +150,7 @@ internal class ReverificationViewModel(
         phase = ReverificationPhase.Ready,
         backStack = listOf(root),
         screen = ReverificationScreenState(),
+        secretInput = emptyMap(),
       )
     }
   }
@@ -197,13 +199,23 @@ internal class ReverificationViewModel(
   fun navigateBack(): Boolean {
     if (_state.value.backStack.size <= 1) return false
     _state.update {
-      it.copy(backStack = it.backStack.dropLast(1), screen = ReverificationScreenState())
+      val backStack = it.backStack.dropLast(1)
+      it.copy(
+        backStack = backStack,
+        screen = ReverificationScreenState(),
+        secretInput = it.secretInput.filterKeys { destination -> destination in backStack },
+      )
     }
     return true
   }
 
-  fun clearFieldError() {
-    setScreen { it.copy(fieldError = null, passwordResetReason = null) }
+  fun updateSecretInput(destination: ReverificationDestination, value: String) {
+    _state.update {
+      it.copy(
+        secretInput = it.secretInput + (destination to value),
+        screen = it.screen.copy(fieldError = null, passwordResetReason = null),
+      )
+    }
   }
 
   fun resetCodeState() {

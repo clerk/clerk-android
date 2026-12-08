@@ -161,6 +161,33 @@ class ReverificationViewModelTest {
   }
 
   @Test
+  fun aTypedPasswordStaysWhileTheUserLooksAtOtherMethodsAndLeavesWithItsScreen() = runTest {
+    prefersPassword = true
+    val viewModel = startedViewModel()
+    advanceUntilIdle()
+    val passwordEntry = viewModel.top!!
+    val otherMethods =
+      ReverificationDestination.AlternativeMethods(password, ReverificationStage.FIRST_FACTOR)
+    val emailEntry = ReverificationDestination.FactorEntry(email, ReverificationStage.FIRST_FACTOR)
+
+    viewModel.updateSecretInput(passwordEntry, "correct horse")
+    viewModel.navigate(otherMethods)
+    viewModel.navigate(emailEntry)
+    viewModel.navigateBack()
+    viewModel.navigateBack()
+
+    assertEquals(mapOf(passwordEntry to "correct horse"), viewModel.state.value.secretInput)
+
+    viewModel.navigate(otherMethods)
+    viewModel.navigateBack()
+    viewModel.navigate(emailEntry)
+    viewModel.updateSecretInput(emailEntry, "123")
+    viewModel.navigateBack()
+
+    assertEquals(mapOf(passwordEntry to "correct horse"), viewModel.state.value.secretInput)
+  }
+
+  @Test
   fun noUsableFactorGoesToGetHelp() = runTest {
     val viewModel =
       startedViewModel(
