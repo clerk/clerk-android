@@ -20,6 +20,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -360,6 +361,29 @@ class SessionReverificationTokenTest {
         }
         caller.join()
         assertFalse(callerContinued)
+        ClerkResult.success(verification(SessionVerification.Status.COMPLETE))
+      }
+    }
+
+  @Test
+  fun `cancelling the caller cancels an in-flight verification and fences the old token`() =
+    runTest {
+      var requestCancelled = false
+      coEvery { api.attemptFirstFactorVerification(session.id, any()) } coAnswers
+        {
+          try {
+            awaitCancellation()
+          } finally {
+            requestCancelled = true
+          }
+        }
+
+      verifyFencesOldToken {
+        val caller = launch { session.verifyWithPassword("test-password") }
+        yield()
+        caller.cancel()
+        caller.join()
+        assertTrue(requestCancelled)
         ClerkResult.success(verification(SessionVerification.Status.COMPLETE))
       }
     }

@@ -5,10 +5,7 @@ import com.clerk.api.network.model.error.ClerkErrorResponse
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.network.serialization.onSuccess
 import com.clerk.api.network.serialization.toFormFields
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 
 /** Starts an in-session reverification flow. */
 public suspend fun Session.startVerification(
@@ -118,10 +115,12 @@ internal suspend fun Session.attemptSecondFactorVerification(
 private suspend fun Session.attemptResettingTokens(
   attempt: suspend () -> ClerkResult<SessionVerification, ClerkErrorResponse>
 ): ClerkResult<SessionVerification, ClerkErrorResponse> {
-  currentCoroutineContext().ensureActive()
-  val result = withContext(NonCancellable) { attempt().onSuccess(::invalidateTokensIfComplete) }
-  currentCoroutineContext().ensureActive()
-  return result
+  return try {
+    attempt().onSuccess(::invalidateTokensIfComplete)
+  } catch (e: CancellationException) {
+    SessionTokenFetcher.shared.invalidateSession(id)
+    throw e
+  }
 }
 
 private fun Session.invalidateTokensIfComplete(verification: SessionVerification) {
