@@ -61,6 +61,7 @@ import com.clerk.ui.theme.ClerkMaterialTheme
 import java.io.File
 import java.io.FileOutputStream
 import java.net.URL
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -367,8 +368,12 @@ private fun PillActionButton(text: String, isEnabled: Boolean, onClick: () -> Un
   }
 }
 
-private suspend fun loadDefaultLogoFile(context: Context, url: String): File? {
-  return withContext(Dispatchers.IO) { downloadDefaultLogoFile(context, url) }
+private suspend fun loadDefaultLogoFile(
+  context: Context,
+  url: String,
+  ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+): File? {
+  return withContext(ioDispatcher) { downloadDefaultLogoFile(context, url) }
 }
 
 private fun downloadDefaultLogoFile(context: Context, url: String): File? {

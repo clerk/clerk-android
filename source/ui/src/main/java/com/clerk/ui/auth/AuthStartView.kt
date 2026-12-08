@@ -56,6 +56,7 @@ import com.clerk.ui.core.scaffold.ClerkThemedAuthScaffold
 import com.clerk.ui.theme.ClerkMaterialTheme
 import com.clerk.ui.theme.ClerkThemeOverrideProvider
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -398,10 +399,12 @@ private fun dismissTrailingContent(
  * cleaning up stale local state when the server no longer recognizes it.
  */
 @Suppress("ReturnCount")
-private suspend fun resolveBiometricSignInAvailability(): Boolean {
+private suspend fun resolveBiometricSignInAvailability(
+  ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+): Boolean {
   if (Clerk.session?.status == Session.SessionStatus.ACTIVE) return false
   val localAvailability =
-    withContext(Dispatchers.IO) { Clerk.biometricCredentials.localAvailability() }
+    withContext(ioDispatcher) { Clerk.biometricCredentials.localAvailability() }
   if (!localAvailability.isAvailable) return false
 
   return when (Clerk.biometricCredentials.validateLocalCredentialIfPossible()) {
