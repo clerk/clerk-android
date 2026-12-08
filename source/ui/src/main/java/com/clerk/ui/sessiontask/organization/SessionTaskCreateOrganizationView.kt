@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -43,9 +44,10 @@ internal fun SessionTaskCreateOrganizationView(
   val defaultName = creationDefaults?.form?.name.orEmpty()
   val defaultSlug = creationDefaults?.form?.slug ?: createOrganizationSlug(defaultName)
 
+  val currentOnAuthComplete by rememberUpdatedState(onAuthComplete)
   LaunchedEffect(state.completedSession) {
     state.completedSession?.let {
-      authState.handleSessionTaskCompletion(it, onAuthComplete)
+      authState.handleSessionTaskCompletion(it, currentOnAuthComplete)
       viewModel.clearCompletedSession()
     }
   }

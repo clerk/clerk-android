@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -40,9 +41,10 @@ internal fun UserProfileBiometricCredentialsSection(
 
   LaunchedEffect(Unit) { viewModel.refreshAvailability() }
 
+  val currentOnError by rememberUpdatedState(onError)
   LaunchedEffect(state.error) {
     state.error?.let {
-      onError(it)
+      currentOnError(it)
       viewModel.clearError()
     }
   }

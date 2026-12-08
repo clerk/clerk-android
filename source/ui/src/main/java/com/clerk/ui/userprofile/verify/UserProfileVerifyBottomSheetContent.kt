@@ -10,6 +10,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewLightDark
@@ -69,6 +70,7 @@ private fun UserProfileVerifyBottomSheetContentImpl(
     prepareCode(mode, viewModel)
   }
 
+  val currentOnVerified by rememberUpdatedState(onVerified)
   LaunchedEffect(verificationTextState) {
     if (verificationTextState is UserProfileVerifyViewModel.VerificationTextState.Verified) {
       val backupCodes =
@@ -76,7 +78,7 @@ private fun UserProfileVerifyBottomSheetContentImpl(
           .backupCodes
 
       viewModel.resetState()
-      onVerified(backupCodes)
+      currentOnVerified(backupCodes)
     }
   }
 

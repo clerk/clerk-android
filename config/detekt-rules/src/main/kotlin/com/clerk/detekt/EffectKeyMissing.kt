@@ -9,6 +9,7 @@ import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
 import org.jetbrains.kotlin.psi.KtNamedFunction
+import org.jetbrains.kotlin.psi.KtValueArgumentName
 
 /**
  * Flags a parameter of a composable that a restartable effect reads without listing it as a key.
@@ -52,6 +53,7 @@ class EffectKeyMissing(config: Config = Config.empty) :
         .toSet()
     PsiTreeUtil.collectElementsOfType(body, KtNameReferenceExpression::class.java)
       .filter { it.getReferencedName() in parameters && it.getReferencedName() !in keys }
+      .filterNot { it.parent is KtValueArgumentName }
       .distinctBy { it.getReferencedName() }
       .forEach { reference ->
         report(

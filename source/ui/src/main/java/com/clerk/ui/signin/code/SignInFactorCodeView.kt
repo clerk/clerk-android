@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -85,7 +86,9 @@ private fun SignInFactorCodeViewImpl(
   val verificationTextState by viewModel.verificationUiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
 
-  LaunchedEffect(Unit) { viewModel.prepare(factor, isSecondFactor = isSecondFactor) }
+  val currentFactor by rememberUpdatedState(factor)
+  val currentIsSecondFactor by rememberUpdatedState(isSecondFactor)
+  LaunchedEffect(Unit) { viewModel.prepare(currentFactor, isSecondFactor = currentIsSecondFactor) }
 
   AuthStateEffects(
     authState = authState,

@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -50,9 +51,10 @@ private fun UserProfileAddEmailViewImpl(
 
   val state by viewModel.state.collectAsStateWithLifecycle()
 
+  val currentOnVerify by rememberUpdatedState(onVerify)
   LaunchedEffect(state) {
     if (state is AddEmailViewModel.State.Success) {
-      onVerify(Mode.Email((state as AddEmailViewModel.State.Success).emailAddress))
+      currentOnVerify(Mode.Email((state as AddEmailViewModel.State.Success).emailAddress))
       viewModel.resetState()
     }
   }

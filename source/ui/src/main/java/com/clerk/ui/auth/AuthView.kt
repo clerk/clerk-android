@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -260,6 +261,7 @@ private fun ObservePendingSessionTaskRouting(
 ) {
   val session = Clerk.sessionFlow.collectAsStateWithLifecycle().value
   val pendingTaskKey = session?.pendingTaskKey
+  val currentIsDismissible by rememberUpdatedState(isDismissible)
   LaunchedEffect(session?.id, pendingTaskKey, backStack.lastOrNull()) {
     val top = backStack.lastOrNull()
     if (
@@ -274,7 +276,7 @@ private fun ObservePendingSessionTaskRouting(
     val command = authNavigationCommand(AuthRoutingInput.PendingSessionTask(session, top))
     if (command is AuthNavigationCommand.Push) {
       backStack.add(command.destination)
-      if (!isDismissible) {
+      if (!currentIsDismissible) {
         Clerk.markAuthFlowPending()
       }
     }
@@ -416,11 +418,12 @@ internal fun navigateToForgotPasswordFactor(backStack: NavBackStack<NavKey>, fac
 @Composable
 private fun TrackScreenLoaded(mode: String) {
   val telemetryCollector = LocalTelemetryCollector.current
+  val currentMode by rememberUpdatedState(mode)
   LaunchedEffect(Unit) {
     telemetryCollector.record(
       TelemetryEvents.viewDidAppear(
         viewName = "AuthView",
-        payload = telemetryPayload("mode" to mode),
+        payload = telemetryPayload("mode" to currentMode),
       )
     )
   }

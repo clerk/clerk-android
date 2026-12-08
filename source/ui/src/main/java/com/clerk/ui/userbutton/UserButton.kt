@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -219,10 +220,14 @@ private fun ObserveUserButtonState(
   onDismissPendingSessionSheet: () -> Unit,
   onDismissAuth: () -> Unit,
 ) {
+  val currentTelemetry by rememberUpdatedState(telemetry)
   LaunchedEffect(shouldShowButton, user?.id) {
-    if (shouldShowButton) telemetry.record(TelemetryEvents.viewDidAppear("UserButton"))
+    if (shouldShowButton) currentTelemetry.record(TelemetryEvents.viewDidAppear("UserButton"))
   }
-  LaunchedEffect(hasPendingNonMfaTask) { if (!hasPendingNonMfaTask) onDismissPendingSessionSheet() }
+  val currentOnDismissPendingSessionSheet by rememberUpdatedState(onDismissPendingSessionSheet)
+  LaunchedEffect(hasPendingNonMfaTask) {
+    if (!hasPendingNonMfaTask) currentOnDismissPendingSessionSheet()
+  }
   DismissForcedMfaAuthWhenSignedOut(
     hasSession = hasSession,
     authMode = authMode,
@@ -358,9 +363,10 @@ private fun DismissForcedMfaAuthWhenSignedOut(
   authMode: UserButtonAuthMode?,
   onDismissAuth: () -> Unit,
 ) {
+  val currentOnDismissAuth by rememberUpdatedState(onDismissAuth)
   LaunchedEffect(hasSession, authMode) {
     if (shouldDismissForcedMfaAuth(authMode, hasSession)) {
-      onDismissAuth()
+      currentOnDismissAuth()
     }
   }
 }
