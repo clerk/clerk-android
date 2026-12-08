@@ -240,6 +240,42 @@ class PasskeyCreationServiceTest {
   }
 
   @Test
+  fun `createPasskey registers with the activity in front when the request returns`() = runTest {
+    val hostActivity = mockk<Activity>(relaxed = true)
+    every { Clerk.credentialActivity() } returns mockActivity
+    stubRegistrationResponse(REGISTRATION_JSON)
+    coEvery { mockUserApi.createPasskey(any()) } coAnswers
+      {
+        every { Clerk.credentialActivity() } returns hostActivity
+        ClerkResult.success(passkey)
+      }
+    coEvery { mockCredentialManager.createCredential(any(), any()) } returns
+      mockCreateCredentialResponse
+    coEvery { mockUserApi.attemptPasskeyVerification(any(), any(), any(), any()) } returns
+      ClerkResult.success(passkey)
+
+    PasskeyCreationService.createPasskey()
+
+    coVerify(exactly = 1) { mockCredentialManager.createCredential(hostActivity, any()) }
+    coVerify(exactly = 0) { mockCredentialManager.createCredential(mockActivity, any()) }
+  }
+
+  @Test
+  fun `createPasskey fails when the activity is gone once the request returns`() = runTest {
+    coEvery { mockUserApi.createPasskey(any()) } coAnswers
+      {
+        every { Clerk.credentialActivity() } returns null
+        ClerkResult.success(passkey)
+      }
+
+    val result = PasskeyCreationService.createPasskey()
+
+    assertTrue(result is ClerkResult.Failure)
+    assertTrue((result as ClerkResult.Failure).throwable is CredentialFlowException.MissingActivity)
+    coVerify(exactly = 0) { mockCredentialManager.createCredential(any(), any()) }
+  }
+
+  @Test
   fun `createPasskey handles verification failure gracefully`() = runTest {
     val error =
       Error(
