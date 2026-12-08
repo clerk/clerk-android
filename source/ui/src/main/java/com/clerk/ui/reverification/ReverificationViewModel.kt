@@ -160,10 +160,7 @@ internal class ReverificationViewModel(
   }
 
   fun showError(message: String, fromEntryId: Int) {
-    if (_state.value.backStack.lastOrNull()?.id == fromEntryId) setError(message)
-  }
-
-  private fun setError(message: String) {
+    if (_state.value.backStack.lastOrNull()?.id != fromEntryId) return
     _state.update { it.copy(errorMessage = message) }
   }
 
@@ -207,14 +204,14 @@ internal class ReverificationViewModel(
       .await()
   }
 
-  fun sendCodeIfNeeded(factor: Factor, stage: ReverificationStage): Boolean {
+  fun sendCodeIfNeeded(factor: Factor, stage: ReverificationStage, fromEntryId: Int): Boolean {
     val needed =
       factor.strategyType != Strategy.Totp && currentCodeChallenge != codeKey(factor, stage)
-    if (needed) sendCode(factor, stage)
+    if (needed) sendCode(factor, stage, fromEntryId)
     return needed
   }
 
-  fun sendCode(factor: Factor, stage: ReverificationStage) {
+  fun sendCode(factor: Factor, stage: ReverificationStage, fromEntryId: Int) {
     val session = session ?: return
     val key = codeKey(factor, stage)
     val generation = startChallenge(codeChallenge = key)
@@ -223,9 +220,11 @@ internal class ReverificationViewModel(
         if (challengeGeneration == generation) prepare(session, factor, stage) else null
       }
       if (result is ClerkResult.Failure) {
-        if (challengeGeneration == generation) currentCodeChallenge = null
         ClerkLog.e("Failed to send a reverification code: ${result.errorMessage}")
-        setError(result.errorMessage)
+        if (challengeGeneration == generation) {
+          currentCodeChallenge = null
+          showError(result.errorMessage, fromEntryId)
+        }
       }
     }
   }

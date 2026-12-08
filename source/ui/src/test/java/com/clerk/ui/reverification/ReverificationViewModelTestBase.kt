@@ -119,6 +119,9 @@ abstract class ReverificationViewModelTestBase {
   internal val ReverificationViewModel.top: ReverificationDestination?
     get() = state.value.backStack.lastOrNull()?.destination
 
+  internal val ReverificationViewModel.topEntryId: Int
+    get() = state.value.backStack.last().id
+
   internal val ReverificationViewModel.destinations: List<ReverificationDestination>
     get() = state.value.backStack.map { it.destination }
 

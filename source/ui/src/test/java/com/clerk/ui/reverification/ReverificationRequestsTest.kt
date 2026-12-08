@@ -349,11 +349,32 @@ class ReverificationRequestsTest : ReverificationViewModelTestBase() {
     coEvery { session.sendEmailCode(any()) } returns failure("too_many_requests")
     advanceUntilIdle()
 
-    viewModel.sendCodeIfNeeded(email, FIRST)
+    viewModel.sendCodeIfNeeded(email, FIRST, viewModel.topEntryId)
     advanceUntilIdle()
     assertEquals("too_many_requests", viewModel.state.value.errorMessage)
 
     viewModel.clearError()
+    assertNull(viewModel.state.value.errorMessage)
+  }
+
+  @Test
+  fun aCodeThatFailsToSendAfterTheUserMovedOnShowsNoError() = runTest {
+    val emailSend = CompletableDeferred<Unit>()
+    val viewModel = startedViewModel()
+    coEvery { session.sendEmailCode(any()) } coAnswers
+      {
+        emailSend.await()
+        failure("too_many_requests")
+      }
+    advanceUntilIdle()
+    viewModel.screen().sendCodeIfNeeded()
+    advanceUntilIdle()
+    viewModel.navigate(otherMethods(email))
+    viewModel.navigate(firstFactor(password))
+
+    emailSend.complete(Unit)
+    advanceUntilIdle()
+
     assertNull(viewModel.state.value.errorMessage)
   }
 
@@ -363,8 +384,8 @@ class ReverificationRequestsTest : ReverificationViewModelTestBase() {
     coEvery { session.sendEmailCode(any()) } returns sent
     advanceUntilIdle()
 
-    viewModel.sendCodeIfNeeded(email, FIRST)
-    viewModel.sendCodeIfNeeded(email, FIRST)
+    viewModel.sendCodeIfNeeded(email, FIRST, viewModel.topEntryId)
+    viewModel.sendCodeIfNeeded(email, FIRST, viewModel.topEntryId)
     advanceUntilIdle()
 
     coVerify(exactly = 1) { session.sendEmailCode("idn_email") }
@@ -376,9 +397,9 @@ class ReverificationRequestsTest : ReverificationViewModelTestBase() {
     coEvery { session.sendEmailCode(any()) } returns failure("too_many_requests")
     advanceUntilIdle()
 
-    viewModel.sendCodeIfNeeded(email, FIRST)
+    viewModel.sendCodeIfNeeded(email, FIRST, viewModel.topEntryId)
     advanceUntilIdle()
-    viewModel.sendCodeIfNeeded(email, FIRST)
+    viewModel.sendCodeIfNeeded(email, FIRST, viewModel.topEntryId)
     advanceUntilIdle()
 
     coVerify(exactly = 2) { session.sendEmailCode("idn_email") }
@@ -402,12 +423,12 @@ class ReverificationRequestsTest : ReverificationViewModelTestBase() {
     coEvery { session.sendPhoneCode(any()) } returns sent
     advanceUntilIdle()
 
-    viewModel.sendCodeIfNeeded(email, FIRST)
+    viewModel.sendCodeIfNeeded(email, FIRST, viewModel.topEntryId)
     advanceUntilIdle()
     repeat(3) {
-      viewModel.sendCodeIfNeeded(phone, FIRST)
+      viewModel.sendCodeIfNeeded(phone, FIRST, viewModel.topEntryId)
       advanceUntilIdle()
-      viewModel.sendCodeIfNeeded(email, FIRST)
+      viewModel.sendCodeIfNeeded(email, FIRST, viewModel.topEntryId)
       advanceUntilIdle()
     }
     emailHeld.complete(Unit)
@@ -415,7 +436,7 @@ class ReverificationRequestsTest : ReverificationViewModelTestBase() {
 
     coVerify(exactly = 0) { session.sendPhoneCode(any()) }
     coVerify(exactly = 2) { session.sendEmailCode("idn_email") }
-    viewModel.sendCodeIfNeeded(email, FIRST)
+    viewModel.sendCodeIfNeeded(email, FIRST, viewModel.topEntryId)
     advanceUntilIdle()
     coVerify(exactly = 2) { session.sendEmailCode("idn_email") }
   }
@@ -435,7 +456,7 @@ class ReverificationRequestsTest : ReverificationViewModelTestBase() {
 
     viewModel.screen().verifyWithCredential()
     advanceUntilIdle()
-    viewModel.sendCodeIfNeeded(phone, FIRST)
+    viewModel.sendCodeIfNeeded(phone, FIRST, viewModel.topEntryId)
     advanceUntilIdle()
 
     coVerify(exactly = 1) { session.sendPhoneCode("idn_phone") }
@@ -449,14 +470,14 @@ class ReverificationRequestsTest : ReverificationViewModelTestBase() {
     val emailHeld = holdFirstEmailCode()
     coEvery { session.verifyWithPasskey(any()) } returns failure("passkey_cancelled")
     advanceUntilIdle()
-    viewModel.sendCodeIfNeeded(email, FIRST)
+    viewModel.sendCodeIfNeeded(email, FIRST, viewModel.topEntryId)
     advanceUntilIdle()
     viewModel.navigate(firstFactor(passkey))
 
     viewModel.screen().verifyWithCredential()
     emailHeld.complete(Unit)
     advanceUntilIdle()
-    viewModel.sendCodeIfNeeded(email, FIRST)
+    viewModel.sendCodeIfNeeded(email, FIRST, viewModel.topEntryId)
     advanceUntilIdle()
 
     coVerifyOrder {
