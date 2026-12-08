@@ -1,4 +1,4 @@
-@file:Suppress("TooManyFunctions")
+@file:Suppress("LongParameterList", "TooManyFunctions")
 
 package com.clerk.ui.reverification
 
