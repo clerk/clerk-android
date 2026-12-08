@@ -103,7 +103,7 @@ internal class ReverificationViewModel(
   private val challengeOrder = Mutex()
   private var challengeGeneration = 0
   private var currentCodeChallenge: String? = null
-  private var loadingRequest = 0
+  private var latestSubmission = 0
   private val automaticAttempts = mutableSetOf<ReverificationDestination>()
 
   init {
@@ -236,15 +236,14 @@ internal class ReverificationViewModel(
     _state.update { it.copy(errorMessage = message) }
   }
 
-  fun verifyPassword(password: String) = runOnce { session ->
-    val submittedOn = topDestination
+  fun verifyPassword(password: String) = runOnce { session, submission ->
     when (val result = session.verifyWithPassword(password)) {
       is ClerkResult.Success -> {
-        setScreenWhileOn(submittedOn) { ReverificationScreenState() }
+        submission.updateScreen { ReverificationScreenState() }
         handle(result.value)
       }
       is ClerkResult.Failure ->
-        setScreenWhileOn(submittedOn) {
+        submission.updateScreen {
           ReverificationScreenState(
             fieldError = result.errorMessage,
             passwordResetReason =
@@ -254,15 +253,14 @@ internal class ReverificationViewModel(
     }
   }
 
-  fun verifyBackupCode(code: String) = runOnce { session ->
-    val submittedOn = topDestination
+  fun verifyBackupCode(code: String) = runOnce { session, submission ->
     when (val result = session.verifyWithBackupCode(code.trim())) {
       is ClerkResult.Success -> {
-        setScreenWhileOn(submittedOn) { ReverificationScreenState() }
+        submission.updateScreen { ReverificationScreenState() }
         handle(result.value)
       }
       is ClerkResult.Failure ->
-        setScreenWhileOn(submittedOn) {
+        submission.updateScreen {
           ReverificationScreenState(fieldError = result.errorMessage)
         }
     }
@@ -300,34 +298,35 @@ internal class ReverificationViewModel(
     val session = session ?: return
     if (screen.codeState == VerificationUiState.Verifying) return
     setScreen { it.copy(codeState = VerificationUiState.Verifying) }
-    val submittedOn = topDestination
+    val submission = submit()
     viewModelScope.launch {
       val newPassword = _state.value.newPassword
       when (val result = attemptCode(session, factor, stage, code, newPassword)) {
-        null -> setScreenWhileOn(submittedOn) { it.copy(codeState = VerificationUiState.Idle) }
+        null -> submission.updateScreen { it.copy(codeState = VerificationUiState.Idle) }
         is ClerkResult.Success -> {
-          setScreenWhileOn(submittedOn) { it.copy(codeState = VerificationUiState.Verified) }
+          submission.updateScreen { it.copy(codeState = VerificationUiState.Verified) }
           handle(result.value)
         }
-        is ClerkResult.Failure -> onCodeFailure(factor, submittedOn, result)
+        is ClerkResult.Failure -> onCodeFailure(factor, submission, result)
       }
     }
   }
 
   private fun onCodeFailure(
     factor: Factor,
-    submittedOn: ReverificationDestination?,
+    submission: Submission,
     failure: ClerkResult.Failure<ClerkErrorResponse>,
   ) {
+    if (!submission.isLatest) return
     when {
       factor.isResetPasswordFactor && failure.paramName == "password" -> {
         updateNewPasswordState { it.copy(error = failure.errorMessage) }
-        if (topDestination == submittedOn) navigateBack()
+        if (submission.isOnTop) navigateBack()
       }
       failure.isIncorrectCode ->
-        setScreenWhileOn(submittedOn) { it.copy(codeState = VerificationUiState.IncorrectCode) }
+        submission.updateScreen { it.copy(codeState = VerificationUiState.IncorrectCode) }
       else -> {
-        setScreenWhileOn(submittedOn) { it.copy(codeState = VerificationUiState.Idle) }
+        submission.updateScreen { it.copy(codeState = VerificationUiState.Idle) }
         showError(failure.errorMessage)
       }
     }
@@ -346,7 +345,7 @@ internal class ReverificationViewModel(
     factor: Factor,
     stage: ReverificationStage,
     automatic: Boolean,
-  ) = runOnce { session ->
+  ) = runOnce { session, _ ->
     startChallenge(codeChallenge = null)
     val usesBiometrics = factor.strategyType == Strategy.TrustedDevice
     val result =
@@ -374,17 +373,34 @@ internal class ReverificationViewModel(
     }
   }
 
-  private fun runOnce(action: suspend (Session) -> Unit) {
+  private fun runOnce(action: suspend (Session, Submission) -> Unit) {
     val session = session ?: return
     if (screen.isLoading) return
-    val request = ++loadingRequest
     setScreen { it.copy(isLoading = true) }
+    val submission = submit()
     viewModelScope.launch {
       try {
-        action(session)
+        action(session, submission)
       } finally {
-        if (loadingRequest == request) setScreen { it.copy(isLoading = false) }
+        submission.updateScreen { it.copy(isLoading = false) }
       }
+    }
+  }
+
+  private fun submit() = Submission(++latestSubmission, topDestination)
+
+  private inner class Submission(
+    private val id: Int,
+    private val destination: ReverificationDestination?,
+  ) {
+    val isLatest: Boolean
+      get() = latestSubmission == id
+
+    val isOnTop: Boolean
+      get() = isLatest && topDestination == destination
+
+    fun updateScreen(transform: (ReverificationScreenState) -> ReverificationScreenState) {
+      if (isLatest) setScreenWhileOn(destination, transform)
     }
   }
 
