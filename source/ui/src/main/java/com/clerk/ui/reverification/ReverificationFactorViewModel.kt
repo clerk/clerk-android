@@ -54,6 +54,7 @@ internal class ReverificationFactorViewModel(
   val state: StateFlow<ReverificationScreenState> = _state.asStateFlow()
 
   private var attemptedAutomatically = false
+  private var latestCodeCheck = 0
 
   fun updateInput(value: String) {
     _state.update { it.copy(input = value, fieldError = null, passwordResetReason = null) }
@@ -106,7 +107,8 @@ internal class ReverificationFactorViewModel(
       if (!quiet) {
         ClerkLog.e("Failed to reverify with ${factor.strategy}: ${failure.errorMessage}")
         flow.showError(
-          if (usesBiometrics) failure.errorMessage else failure.resolvedCredentialFlowMessage
+          if (usesBiometrics) failure.errorMessage else failure.resolvedCredentialFlowMessage,
+          fromEntryId = entryId,
         )
       }
     }
@@ -128,7 +130,9 @@ internal class ReverificationFactorViewModel(
     }
   }
 
-  fun sendCodeIfNeeded() = flow.sendCodeIfNeeded(factor, stage)
+  fun sendCodeIfNeeded() {
+    if (flow.sendCodeIfNeeded(factor, stage)) resetCodeState()
+  }
 
   fun resendCode() {
     resetCodeState()
@@ -136,15 +140,21 @@ internal class ReverificationFactorViewModel(
   }
 
   fun resetCodeState() {
+    latestCodeCheck++
     _state.update { it.copy(codeState = VerificationUiState.Idle) }
   }
 
   fun verifyCode(code: String) {
     if (_state.value.codeState == VerificationUiState.Verifying) return
+    val check = ++latestCodeCheck
     _state.update { it.copy(codeState = VerificationUiState.Verifying) }
     val newPassword = flow.state.value.newPassword
     viewModelScope.launch {
-      when (val result = flow.attemptOutlivingScreen { attemptCode(it, code, newPassword) }) {
+      val result = flow.attemptOutlivingScreen { session ->
+        attemptCode(session, code, newPassword).also { rejectNewPassword(it, newPassword) }
+      }
+      if (check != latestCodeCheck) return@launch
+      when (result) {
         null -> resetCodeState()
         is ClerkResult.Success ->
           _state.update { it.copy(codeState = VerificationUiState.Verified) }
@@ -153,17 +163,22 @@ internal class ReverificationFactorViewModel(
     }
   }
 
+  private fun rejectNewPassword(result: VerificationResult?, newPassword: NewPasswordState) {
+    if (result !is ClerkResult.Failure || !result.rejectsNewPassword) return
+    flow.rejectNewPassword(result.errorMessage, newPassword.password, fromEntryId = entryId)
+  }
+
+  private val ClerkResult.Failure<ClerkErrorResponse>.rejectsNewPassword: Boolean
+    get() = factor.isResetPasswordFactor && paramName == "password"
+
   private fun onCodeFailure(failure: ClerkResult.Failure<ClerkErrorResponse>) {
     when {
-      factor.isResetPasswordFactor && failure.paramName == "password" -> {
-        resetCodeState()
-        flow.rejectNewPassword(failure.errorMessage, fromEntryId = entryId)
-      }
+      failure.rejectsNewPassword -> resetCodeState()
       failure.isIncorrectCode ->
         _state.update { it.copy(codeState = VerificationUiState.IncorrectCode) }
       else -> {
         resetCodeState()
-        flow.showError(failure.errorMessage)
+        flow.showError(failure.errorMessage, fromEntryId = entryId)
       }
     }
   }
