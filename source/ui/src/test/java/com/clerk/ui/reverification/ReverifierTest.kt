@@ -156,6 +156,24 @@ class ReverifierTest {
   }
 
   @Test
+  fun anAppReportedUnsupportedRequirementFailsWithoutPresentingOrRetrying() = runTest {
+    var runs = 0
+
+    val result = reverifier.run {
+      runs++
+      ClerkResult.unknownFailure(
+        ReverificationRequiredException(
+          ReverificationConfig.Custom(SessionVerification.Level.MULTI_FACTOR, 0)
+        )
+      )
+    }
+
+    assertTrue((result as ClerkResult.Failure).throwable is IllegalArgumentException)
+    assertEquals(1, runs)
+    assertTrue(presented.isEmpty())
+  }
+
+  @Test
   fun eachRequirementMapsToTheLevelItVerifies() {
     val levels =
       listOf(
@@ -166,8 +184,9 @@ class ReverifierTest {
           ReverificationConfig.Lax,
           ReverificationConfig.Custom(SessionVerification.Level.FIRST_FACTOR, 5),
           ReverificationConfig.Custom(SessionVerification.Level.UNKNOWN, 5),
+          ReverificationConfig.Custom(SessionVerification.Level.FIRST_FACTOR, 0),
         )
-        .map { ReverificationRequiredException(it).level }
+        .map { ReverificationRequiredException(it).levelOrNull }
 
     assertEquals(
       listOf(
@@ -177,7 +196,8 @@ class ReverifierTest {
         SessionVerification.Level.SECOND_FACTOR,
         SessionVerification.Level.SECOND_FACTOR,
         SessionVerification.Level.FIRST_FACTOR,
-        SessionVerification.Level.SECOND_FACTOR,
+        null,
+        null,
       ),
       levels,
     )

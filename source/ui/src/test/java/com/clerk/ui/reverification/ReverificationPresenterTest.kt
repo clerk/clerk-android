@@ -20,10 +20,12 @@ class ReverificationPresenterTest {
   private val identity = SignedInIdentity(clientId = "client_1", sessionId = "sess_1")
   private val shown = mutableListOf<ReverificationRequest>()
   private var canShow = true
+  private var current = identity
   private val presenter =
     ReverificationPresenter(
       display = { request -> canShow.also { if (it) shown += request } },
       launchScope = CoroutineScope(Dispatchers.Unconfined),
+      currentIdentity = { current },
     )
 
   private fun TestScope.presentAsync(
@@ -127,9 +129,25 @@ class ReverificationPresenterTest {
   }
 
   @Test
+  fun aCallerWaitingForAnotherLevelCancelsWithoutAScreenWhenTheSessionChanges() = runTest {
+    val first = presentAsync(SessionVerification.Level.FIRST_FACTOR)
+    val second = presentAsync(SessionVerification.Level.MULTI_FACTOR)
+    assertEquals(1, shown.size)
+
+    current = identity.copy(sessionId = "sess_2")
+    presenter.dismiss(shown[0])
+    runCurrent()
+
+    assertEquals(ReverificationOutcome.CANCELLED, first.await())
+    assertEquals(ReverificationOutcome.CANCELLED, second.await())
+    assertEquals(1, shown.size)
+  }
+
+  @Test
   fun aCallerForAnotherIdentityDoesNotJoinTheScreen() = runTest {
     presentAsync()
-    val other = presentAsync(identity = identity.copy(sessionId = "sess_2"))
+    current = identity.copy(sessionId = "sess_2")
+    val other = presentAsync(identity = current)
     assertEquals(1, shown.size)
 
     presenter.dismiss(shown[0])

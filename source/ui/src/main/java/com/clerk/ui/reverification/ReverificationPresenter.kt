@@ -39,6 +39,7 @@ internal fun interface ReverificationDisplay {
 internal class ReverificationPresenter(
   private val display: ReverificationDisplay,
   private val launchScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+  private val currentIdentity: () -> SignedInIdentity = ::currentSignedInIdentity,
 ) {
   private val lock = Any()
   private var active: ReverificationRequest? = null
@@ -50,16 +51,14 @@ internal class ReverificationPresenter(
     level: SessionVerification.Level,
     identity: SignedInIdentity,
   ): ReverificationOutcome {
-    while (true) {
-      when (val step = nextStep(level, identity)) {
-        is Step.Wait -> step.request.awaitEnd()
-        is Step.Join -> return awaitOutcome(step.request)
-        is Step.Show -> {
-          launch(step.request)
-          return awaitOutcome(step.request)
-        }
-      }
+    var step = nextStep(level, identity)
+    while (step is Step.Wait) {
+      step.request.awaitEnd()
+      if (currentIdentity() != identity) return ReverificationOutcome.CANCELLED
+      step = nextStep(level, identity)
     }
+    if (step is Step.Show) launch(step.request)
+    return awaitOutcome(step.request)
   }
 
   fun complete(request: ReverificationRequest, verifiedSessionId: String?) {
