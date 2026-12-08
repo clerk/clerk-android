@@ -49,6 +49,7 @@ abstract class ReverificationViewModelTestBase {
     Factor(strategy = Strategy.ResetPasswordEmailCode.value, emailAddressId = "idn_email")
   internal val totp = Factor(strategy = Strategy.Totp.value)
   internal var prefersPassword = false
+  internal var biometricCredential = false
   internal val screenStores = mutableMapOf<Pair<ReverificationViewModel, Int>, ViewModelStore>()
 
   @Before
@@ -111,7 +112,7 @@ abstract class ReverificationViewModelTestBase {
       sessionId = "sess_1",
       currentSession = { session },
       prefersPassword = { prefersPassword },
-      hasLocalBiometricCredential = { false },
+      hasLocalBiometricCredential = { biometricCredential },
       ioDispatcher = dispatcher,
     )
   }

@@ -2,6 +2,7 @@ package com.clerk.ui.reverification
 
 import android.app.Activity
 import android.view.WindowManager
+import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
 import com.clerk.api.Clerk
 import com.clerk.api.biometriccredential.BiometricCredentialAvailability
@@ -25,9 +26,11 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -41,7 +44,8 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 class ReverificationActivityTest {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-  private val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+  private val hostController = Robolectric.buildActivity(Activity::class.java).setup()
+  private val host = hostController.get()
   private val sessions = MutableStateFlow<Session?>(null)
   private var foreground: Activity = host
 
@@ -84,10 +88,70 @@ class ReverificationActivityTest {
       }
       .also { ShadowLooper.idleMainLooper() }
 
-  private fun launchStartedScreen(): ReverificationActivity {
-    val intent = shadowOf(host).nextStartedActivity
-    assertEquals(ReverificationActivity::class.java.name, intent.component?.className)
-    return Robolectric.buildActivity(ReverificationActivity::class.java, intent).setup().get()
+  private fun launchStartedScreen(): ReverificationActivity = launchStartedScreenController().get()
+
+  private fun launchStartedScreenController() =
+    shadowOf(host).nextStartedActivity.let { intent ->
+      assertEquals(ReverificationActivity::class.java.name, intent.component?.className)
+      Robolectric.buildActivity(ReverificationActivity::class.java, intent).setup()
+    }
+
+  @Test
+  fun aVerifiedScreenReportsVerifiedOnceTheHostIsBackInFront() {
+    sessions.value = mockk(relaxed = true) { every { id } returns "sess_1" }
+    val outcome = present()
+    val screen = launchStartedScreen()
+    hostController.pause()
+
+    screen.onVerified("sess_1")
+    ShadowLooper.idleMainLooper()
+
+    assertTrue(screen.isFinishing)
+    assertFalse(outcome.isCompleted)
+    hostController.resume()
+    ShadowLooper.idleMainLooper()
+    assertEquals(ReverificationOutcome.VERIFIED, outcome.getCompleted())
+  }
+
+  @Test
+  fun aVerifiedScreenReportsVerifiedWhenItIsDestroyedBeforeAnyHostIsBack() {
+    sessions.value = mockk(relaxed = true) { every { id } returns "sess_1" }
+    val outcome = present()
+    val controller = launchStartedScreenController()
+    hostController.pause()
+
+    controller.get().onVerified("sess_1")
+    ShadowLooper.idleMainLooper()
+    assertFalse(outcome.isCompleted)
+    controller.pause().stop().destroy()
+    ShadowLooper.idleMainLooper()
+
+    assertEquals(ReverificationOutcome.VERIFIED, outcome.getCompleted())
+  }
+
+  @Test
+  fun aHostThatIsNotInFrontCannotOpenTheScreen() {
+    foreground = Robolectric.buildActivity(ComponentActivity::class.java).setup().pause().get()
+
+    val outcome = present()
+
+    assertEquals(ReverificationOutcome.NOT_PRESENTED, outcome.getCompleted())
+  }
+
+  @Test
+  fun aRequestThatAlreadyEndedOpensNoScreen() {
+    val request =
+      ReverificationRequest(
+          "ended",
+          SessionVerification.Level.SECOND_FACTOR,
+          SignedInIdentity(clientId = "client_1", sessionId = "sess_1"),
+        )
+        .also { it.outcome.complete(ReverificationOutcome.CANCELLED) }
+
+    val shown = runBlocking { ActivityReverificationDisplay.show(request) }
+
+    assertFalse(shown)
+    assertNull(shadowOf(host).nextStartedActivity)
   }
 
   @Test

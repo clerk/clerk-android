@@ -151,7 +151,15 @@ internal fun ReverificationPasswordScreen(
           keyboardType = KeyboardType.Password,
           imeAction = ImeAction.Go,
         ),
-      keyboardActions = KeyboardActions(onGo = { if (password.isNotEmpty()) onSubmit() }),
+      keyboardActions =
+        KeyboardActions(
+          onGo = {
+            when {
+              onResetPassword != null -> onResetPassword()
+              password.isNotEmpty() -> onSubmit()
+            }
+          }
+        ),
     )
     Spacers.Vertical.Spacer24()
     if (onResetPassword != null) {

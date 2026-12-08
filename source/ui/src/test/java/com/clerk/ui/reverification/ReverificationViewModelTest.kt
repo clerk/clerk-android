@@ -1,5 +1,7 @@
 package com.clerk.ui.reverification
 
+import com.clerk.api.auth.types.Strategy
+import com.clerk.api.network.model.factor.Factor
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.session.SessionVerification
 import com.clerk.api.session.fetchToken
@@ -51,6 +53,34 @@ class ReverificationViewModelTest : ReverificationViewModelTestBase() {
     advanceUntilIdle()
 
     coVerify { session.verifyWithPassword("correct horse") }
+    assertEquals(
+      listOf(ReverificationDestination.FactorEntry(totp, SECOND)),
+      viewModel.destinations,
+    )
+  }
+
+  @Test
+  fun aSecondStageLeavesOutBiometricsWhoseCredentialIsGone() = runTest {
+    biometricCredential = true
+    val trustedDevice = Factor(strategy = Strategy.TrustedDevice.value)
+    val viewModel = startedViewModel()
+    coEvery { session.verifyWithPassword(any()) } answers
+      {
+        biometricCredential = false
+        ClerkResult.success(
+          verification(
+            SessionVerification.Status.NEEDS_SECOND_FACTOR,
+            secondFactors = listOf(trustedDevice, totp),
+          )
+        )
+      }
+    advanceUntilIdle()
+    viewModel.navigate(firstFactor(password))
+    viewModel.screen().updateInput("correct horse")
+
+    viewModel.screen().verifyPassword()
+    advanceUntilIdle()
+
     assertEquals(
       listOf(ReverificationDestination.FactorEntry(totp, SECOND)),
       viewModel.destinations,

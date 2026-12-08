@@ -19,6 +19,25 @@ class ReverificationFactorsTest {
   private val resetPhone = Factor(strategy = Strategy.ResetPasswordPhoneCode.value)
 
   @Test
+  fun aPasswordResetGoesToThePrimaryAddress() {
+    val secondaryResetEmail =
+      Factor(strategy = Strategy.ResetPasswordEmailCode.value, safeIdentifier = "a@clerk.dev")
+    val primaryResetEmail =
+      Factor(
+        strategy = Strategy.ResetPasswordEmailCode.value,
+        safeIdentifier = "b@clerk.dev",
+        primary = true,
+      )
+
+    val factor =
+      ReverificationFactors.resetPasswordFactor(
+        listOf(resetPhone, secondaryResetEmail, primaryResetEmail)
+      )
+
+    assertEquals(primaryResetEmail, factor)
+  }
+
+  @Test
   fun firstFactorsAreOrderedWithPasskeyFirstAndPasswordLast() {
     val usable =
       ReverificationFactors.usable(

@@ -113,6 +113,20 @@ class ReverificationPresenterTest {
   }
 
   @Test
+  fun callersAtAnyLevelJoinAMultiFactorScreenForTheSameIdentity() = runTest {
+    val multiFactor = presentAsync(SessionVerification.Level.MULTI_FACTOR)
+    val secondFactor = presentAsync(SessionVerification.Level.SECOND_FACTOR)
+    val firstFactor = presentAsync(SessionVerification.Level.FIRST_FACTOR)
+
+    assertEquals(1, shown.size)
+    presenter.complete(shown.single(), verifiedSessionId = "sess_1")
+
+    assertEquals(ReverificationOutcome.VERIFIED, multiFactor.await())
+    assertEquals(ReverificationOutcome.VERIFIED, secondFactor.await())
+    assertEquals(ReverificationOutcome.VERIFIED, firstFactor.await())
+  }
+
+  @Test
   fun aCallerAtAnotherLevelWaitsForTheScreenThenShowsItsOwn() = runTest {
     val first = presentAsync(SessionVerification.Level.SECOND_FACTOR)
     val second = presentAsync(SessionVerification.Level.MULTI_FACTOR)

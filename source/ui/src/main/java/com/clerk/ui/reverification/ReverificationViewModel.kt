@@ -87,7 +87,7 @@ internal class ReverificationViewModel(
   private suspend fun start() {
     val session = currentSession()?.takeIf { it.id == sessionId } ?: return
     this.session = session
-    biometricAvailable = withContext(ioDispatcher) { hasLocalBiometricCredential() }
+    refreshBiometricAvailability()
     when (val result = session.startVerification(level)) {
       is ClerkResult.Success -> handle(result.value)
       is ClerkResult.Failure -> {
@@ -102,7 +102,10 @@ internal class ReverificationViewModel(
     when (verification.status) {
       SessionVerification.Status.NEEDS_FIRST_FACTOR ->
         if (shownStage == null) showStage(ReverificationStage.FIRST_FACTOR)
-      SessionVerification.Status.NEEDS_SECOND_FACTOR -> showStage(ReverificationStage.SECOND_FACTOR)
+      SessionVerification.Status.NEEDS_SECOND_FACTOR -> {
+        if (shownStage != ReverificationStage.SECOND_FACTOR) refreshBiometricAvailability()
+        showStage(ReverificationStage.SECOND_FACTOR)
+      }
       SessionVerification.Status.COMPLETE -> {
         val session = session ?: return
         session.fetchToken(GetTokenOptions(skipCache = true))
@@ -121,6 +124,10 @@ internal class ReverificationViewModel(
         ReverificationDestination.FactorEntry(it, stage)
       } ?: ReverificationDestination.GetHelp
     _state.update { it.withBackStack(listOf(entry(root))).copy(phase = ReverificationPhase.Ready) }
+  }
+
+  suspend fun refreshBiometricAvailability() {
+    biometricAvailable = withContext(ioDispatcher) { hasLocalBiometricCredential() }
   }
 
   private fun setPhase(phase: ReverificationPhase) {
