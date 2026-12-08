@@ -4,3 +4,12 @@ clerk:
   SwallowedCancellation:
     active: true
     excludes: ['**/test/**', '**/androidTest/**', '**/testFixtures/**']
+  SensitiveValueInLog:
+    active: true
+    excludes: ['**/test/**', '**/androidTest/**', '**/testFixtures/**']
+  DroppedErrorCause:
+    active: true
+    excludes: ['**/test/**', '**/androidTest/**', '**/testFixtures/**']
+  EffectKeyMissing:
+    active: true
+    excludes: ['**/test/**', '**/androidTest/**', '**/testFixtures/**']

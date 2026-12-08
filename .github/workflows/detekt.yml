@@ -40,6 +40,7 @@ jobs:
       - name: Run detekt
         run: >-
           ./gradlew detekt
+          :detekt-rules:test
           :source:api:detektDebug
           :source:ui:detektDebug
           :source:telemetry:detektDebug
