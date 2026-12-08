@@ -104,6 +104,7 @@ internal class ReverificationViewModel(
   private var challengeGeneration = 0
   private var currentCodeChallenge: String? = null
   private var latestSubmission = 0
+  private var shownStage: ReverificationStage? = null
   private val automaticAttempts = mutableSetOf<ReverificationDestination>()
 
   init {
@@ -126,11 +127,9 @@ internal class ReverificationViewModel(
   private suspend fun handle(verification: SessionVerification) {
     this.verification = verification
     when (verification.status) {
-      SessionVerification.Status.NEEDS_FIRST_FACTOR -> {
-        if (_state.value.phase == ReverificationPhase.Ready) return
-        showRoot(ReverificationStage.FIRST_FACTOR)
-      }
-      SessionVerification.Status.NEEDS_SECOND_FACTOR -> showRoot(ReverificationStage.SECOND_FACTOR)
+      SessionVerification.Status.NEEDS_FIRST_FACTOR ->
+        if (shownStage == null) showStage(ReverificationStage.FIRST_FACTOR)
+      SessionVerification.Status.NEEDS_SECOND_FACTOR -> showStage(ReverificationStage.SECOND_FACTOR)
       SessionVerification.Status.COMPLETE -> {
         val session = session ?: return
         session.fetchToken(GetTokenOptions(skipCache = true))
@@ -141,7 +140,10 @@ internal class ReverificationViewModel(
     }
   }
 
-  private fun showRoot(stage: ReverificationStage) {
+  private fun showStage(stage: ReverificationStage) {
+    if (shownStage == stage) return
+    shownStage = stage
+    latestSubmission++
     val root =
       ReverificationFactors.startingFactor(availableFactors(stage), stage, prefersPassword())?.let {
         ReverificationDestination.FactorEntry(it, stage)

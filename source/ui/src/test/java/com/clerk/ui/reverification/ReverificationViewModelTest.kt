@@ -296,6 +296,42 @@ class ReverificationViewModelTest {
   }
 
   @Test
+  fun aLateSuccessMovesOnWithoutLettingTheOtherTryResetTheNextStep() = runTest {
+    prefersPassword = true
+    val checks = listOf(CompletableDeferred<Unit>(), CompletableDeferred<Unit>())
+    var calls = 0
+    val viewModel = startedViewModel()
+    coEvery { session.verifyWithPassword(any()) } coAnswers
+      {
+        checks[calls++].await()
+        ClerkResult.success(verification(SessionVerification.Status.NEEDS_SECOND_FACTOR))
+      }
+    advanceUntilIdle()
+    viewModel.verifyPassword("first try")
+    advanceUntilIdle()
+    viewModel.navigate(
+      ReverificationDestination.AlternativeMethods(password, ReverificationStage.FIRST_FACTOR)
+    )
+    viewModel.navigateBack()
+    viewModel.verifyPassword("second try")
+    advanceUntilIdle()
+
+    checks[0].complete(Unit)
+    advanceUntilIdle()
+    val totpEntry = ReverificationDestination.FactorEntry(totp, ReverificationStage.SECOND_FACTOR)
+    assertEquals(listOf(totpEntry), viewModel.state.value.backStack)
+    assertFalse(viewModel.state.value.screen.isLoading)
+    val otherMethods =
+      ReverificationDestination.AlternativeMethods(totp, ReverificationStage.SECOND_FACTOR)
+    viewModel.navigate(otherMethods)
+
+    checks[1].complete(Unit)
+    advanceUntilIdle()
+
+    assertEquals(listOf(totpEntry, otherMethods), viewModel.state.value.backStack)
+  }
+
+  @Test
   fun anEarlierCodeCheckDoesNotOverwriteASecondTryOnTheSameScreen() = runTest {
     val checks = listOf(CompletableDeferred<Unit>(), CompletableDeferred<Unit>())
     var calls = 0
