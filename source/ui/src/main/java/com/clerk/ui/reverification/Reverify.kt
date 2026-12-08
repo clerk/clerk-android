@@ -27,9 +27,11 @@ import com.clerk.api.session.reverificationRequiredOrNull
  * @return The result of running [block] again after the user verifies. When the user closes the
  *   screen, or a different session becomes active before [block] runs again, a failure whose
  *   [ClerkResult.Failure.throwable] is a [ReverificationCancellationException]. A failure with an
- *   [IllegalStateException] when it asks for reverification and no one is signed in. Otherwise, the
- *   result of the first run: when it doesn't ask for reverification, or when your app shows no
- *   activity to open the screen over.
+ *   [IllegalStateException] when it asks for reverification and no one is signed in, and with an
+ *   [IllegalArgumentException] when it asks with a [ReverificationRequiredException] whose
+ *   [ReverificationConfig.Custom] has a level Clerk doesn't know or an `afterMinutes` that isn't
+ *   positive. Otherwise, the result of the first run: when it doesn't ask for reverification, or
+ *   when your app shows no activity to open the screen over.
  */
 public suspend fun <T : Any, E : Any> Clerk.reverify(
   block: suspend () -> ClerkResult<T, E>
@@ -107,13 +109,15 @@ internal class Reverifier(
     val identity = currentIdentity()
     val first = block()
     val required = (first as? ClerkResult.Failure)?.reverificationRequiredOrNull()
+    val level = required?.levelOrNull
     return when {
       required == null -> first
+      level == null -> ClerkResult.unknownFailure(IllegalArgumentException(UNSUPPORTED_MESSAGE))
       identity.sessionId == null ->
         ClerkResult.unknownFailure(IllegalStateException(NOT_SIGNED_IN_MESSAGE))
       currentIdentity() != identity -> cancelled()
       else ->
-        when (present(required.level, identity)) {
+        when (present(level, identity)) {
           ReverificationOutcome.VERIFIED ->
             if (currentIdentity() == identity) block() else cancelled()
           ReverificationOutcome.CANCELLED -> cancelled()
@@ -134,9 +138,7 @@ internal class Reverifier(
 
     val shared =
       Reverifier(
-        currentIdentity = {
-          SignedInIdentity(clientId = Clerk.clientFlow.value?.id, sessionId = Clerk.session?.id)
-        },
+        currentIdentity = ::currentSignedInIdentity,
         present = ReverificationPresenter.shared::present,
         isSatisfied = { reverification, identity ->
           Clerk.session
@@ -147,8 +149,14 @@ internal class Reverifier(
   }
 }
 
-internal val ReverificationRequiredException.level: SessionVerification.Level
-  get() = reverification?.levelOrNull ?: SessionVerification.Level.SECOND_FACTOR
+internal fun currentSignedInIdentity(): SignedInIdentity =
+  SignedInIdentity(clientId = Clerk.clientFlow.value?.id, sessionId = Clerk.session?.id)
+
+internal val ReverificationRequiredException.levelOrNull: SessionVerification.Level?
+  get() {
+    val reverification = reverification ?: return SessionVerification.Level.SECOND_FACTOR
+    return reverification.levelOrNull
+  }
 
 internal val ReverificationConfig.levelOrNull: SessionVerification.Level?
   get() =

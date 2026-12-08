@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.clerk.api.Clerk
 import com.clerk.api.biometriccredential.BiometricCredentialAvailability
 import com.clerk.api.biometriccredential.BiometricCredentials
+import com.clerk.api.network.model.client.Client
 import com.clerk.api.session.Session
 import com.clerk.api.session.SessionVerification
 import com.clerk.api.session.startVerification
@@ -51,6 +52,8 @@ class ReverificationActivityTest {
     every { Clerk.foregroundActivity } answers { foreground }
     every { Clerk.sessionFlow } returns sessions
     every { Clerk.session } answers { sessions.value }
+    every { Clerk.clientFlow } returns
+      MutableStateFlow(mockk<Client>(relaxed = true) { every { id } returns "client_1" })
     every { Clerk.isInitialized } returns MutableStateFlow(true)
     mockkObject(BiometricCredentials)
     every { BiometricCredentials.currentUserLocalAvailability() } returns
