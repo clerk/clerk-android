@@ -131,12 +131,12 @@ internal class ReverificationFactorViewModel(
   }
 
   fun sendCodeIfNeeded() {
-    if (flow.sendCodeIfNeeded(factor, stage)) resetCodeState()
+    if (flow.sendCodeIfNeeded(factor, stage, entryId)) resetCodeState()
   }
 
   fun resendCode() {
     resetCodeState()
-    flow.sendCode(factor, stage)
+    flow.sendCode(factor, stage, entryId)
   }
 
   fun resetCodeState() {
