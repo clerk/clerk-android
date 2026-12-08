@@ -137,6 +137,7 @@ class AuthStateSignUpRoutingTest {
     mockkStatic("com.clerk.api.signup.SignUpKt")
     try {
       val signUp = signUp(verifications = emptyMap())
+      every { signUp.emailVerificationStrategyPreferring(any()) } returns "email_link"
       every { signUp.emailVerificationStrategyPreferring(Strategy.EmailCode) } returns "email_code"
       authState.applyIdentifierConfig(
         AuthIdentifierConfig(preferredEmailStrategy = Strategy.EmailCode)

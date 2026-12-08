@@ -63,7 +63,20 @@ class SignUpEmailVerificationStrategyTest {
 
   @Test
   fun emailVerificationStrategyUsesActiveVerificationStrategyWhenPresent() {
-    every { userSettings.attributes } returns emptyMap()
+    every { userSettings.attributes } returns
+      mapOf(
+        "email_address" to
+          UserSettings.AttributesConfig(
+            enabled = true,
+            required = true,
+            usedForFirstFactor = true,
+            firstFactors = listOf(Strategy.EmailCode.value, Strategy.EmailLink.value),
+            usedForSecondFactor = false,
+            secondFactors = emptyList(),
+            verifications = listOf(Strategy.EmailLink.value, Strategy.EmailCode.value),
+            verifyAtSignUp = true,
+          )
+      )
     val signUp =
       signUp(
         verifications =

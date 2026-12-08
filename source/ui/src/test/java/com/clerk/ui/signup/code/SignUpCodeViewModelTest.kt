@@ -61,6 +61,7 @@ class SignUpCodeViewModelTest {
   @Test
   fun `prepare sends email code when preferred even with email links enabled`() =
     runTest(testDispatcher) {
+      every { signUp.emailVerificationStrategyPreferring(any()) } returns "email_link"
       every { signUp.emailVerificationStrategyPreferring(Strategy.EmailCode) } returns "email_code"
       val viewModel = SignUpCodeViewModel()
       viewModel.prepare(SignUpCodeField.Email("user@example.com"), Strategy.EmailCode)
