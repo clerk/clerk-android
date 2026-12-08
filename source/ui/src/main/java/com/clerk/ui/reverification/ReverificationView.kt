@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -130,8 +129,10 @@ private fun ReverificationNavigation(
     popTransitionSpec = { clerkNavigationPopTransition() },
     predictivePopTransitionSpec = { clerkNavigationPopTransition() },
     onBack = { viewModel.navigateBack() },
-    entryProvider = { destination ->
-      NavEntry(destination) { ReverificationDestinationView(it, viewModel, chrome) }
+    entryProvider = { entry ->
+      NavEntry(entry, contentKey = entry.id) {
+        ReverificationDestinationView(it, viewModel, chrome)
+      }
     },
   )
 }
@@ -139,13 +140,12 @@ private fun ReverificationNavigation(
 @Composable
 @SuppressLint("ComposeViewModelForwarding")
 private fun ReverificationDestinationView(
-  destination: ReverificationDestination,
+  entry: ReverificationEntry,
   viewModel: ReverificationViewModel,
   chrome: ReverificationChrome,
 ) {
-  val state by viewModel.state.collectAsStateWithLifecycle()
-  when (destination) {
-    is ReverificationDestination.FactorEntry -> FactorView(destination, state, viewModel, chrome)
+  when (val destination = entry.destination) {
+    is ReverificationDestination.FactorEntry -> FactorView(entry.id, destination, viewModel, chrome)
     is ReverificationDestination.AlternativeMethods ->
       ReverificationAlternativeMethodsScreen(
         chrome = chrome,
@@ -157,26 +157,7 @@ private fun ReverificationDestinationView(
           viewModel.navigate(ReverificationDestination.FactorEntry(it, destination.stage))
         },
       )
-    is ReverificationDestination.NewPassword ->
-      ReverificationNewPasswordScreen(
-        chrome = chrome,
-        reason = destination.reason,
-        newPassword = state.newPassword.password,
-        confirmNewPassword = state.newPassword.confirmation,
-        signOutOfOtherSessions = state.newPassword.signOutOfOtherSessions,
-        error = state.newPassword.error,
-        onNewPasswordChange = viewModel::updateNewPassword,
-        onConfirmNewPasswordChange = viewModel::updateNewPasswordConfirmation,
-        onSignOutOfOtherSessionsChange = viewModel::updateSignOutOfOtherSessions,
-        onContinue = {
-          viewModel.navigate(
-            ReverificationDestination.FactorEntry(
-              destination.resetFactor,
-              ReverificationStage.FIRST_FACTOR,
-            )
-          )
-        },
-      )
+    is ReverificationDestination.NewPassword -> NewPasswordView(destination, viewModel, chrome)
     ReverificationDestination.GetHelp -> {
       val emailSupport = rememberEmailSupport(chrome.snackbarHostState)
       val supportEmail = Clerk.supportEmail ?: stringResource(R.string.support_clerk_com)
@@ -186,102 +167,119 @@ private fun ReverificationDestinationView(
 }
 
 @Composable
-@SuppressLint("ComposeViewModelForwarding")
-private fun FactorView(
-  destination: ReverificationDestination.FactorEntry,
-  uiState: ReverificationUiState,
+private fun NewPasswordView(
+  destination: ReverificationDestination.NewPassword,
   viewModel: ReverificationViewModel,
   chrome: ReverificationChrome,
 ) {
+  val state by viewModel.state.collectAsStateWithLifecycle()
+  ReverificationNewPasswordScreen(
+    chrome = chrome,
+    reason = destination.reason,
+    newPassword = state.newPassword.password,
+    confirmNewPassword = state.newPassword.confirmation,
+    signOutOfOtherSessions = state.newPassword.signOutOfOtherSessions,
+    error = state.newPassword.error,
+    onNewPasswordChange = viewModel::updateNewPassword,
+    onConfirmNewPasswordChange = viewModel::updateNewPasswordConfirmation,
+    onSignOutOfOtherSessionsChange = viewModel::updateSignOutOfOtherSessions,
+    onContinue = {
+      viewModel.navigate(
+        ReverificationDestination.FactorEntry(
+          destination.resetFactor,
+          ReverificationStage.FIRST_FACTOR,
+        )
+      )
+    },
+  )
+}
+
+@Composable
+@SuppressLint("ComposeViewModelForwarding")
+private fun FactorView(
+  entryId: Int,
+  destination: ReverificationDestination.FactorEntry,
+  flow: ReverificationViewModel,
+  chrome: ReverificationChrome,
+  screen: ReverificationFactorViewModel = viewModel {
+    ReverificationFactorViewModel(flow, entryId, destination.factor, destination.stage)
+  },
+) {
   val (factor, stage) = destination
-  val state = uiState.screen
-  val secret = uiState.secretInput[destination].orEmpty()
-  val onSecretChange = { value: String -> viewModel.updateSecretInput(destination, value) }
+  val state by screen.state.collectAsStateWithLifecycle()
   val onUseAnotherMethod = {
-    viewModel.navigate(ReverificationDestination.AlternativeMethods(factor, stage))
+    flow.navigate(ReverificationDestination.AlternativeMethods(factor, stage))
   }
-    .takeIf { !factor.isResetPasswordFactor && viewModel.alternativeFactors(factor, stage).any() }
+    .takeIf { !factor.isResetPasswordFactor && flow.alternativeFactors(factor, stage).any() }
   when (factor.strategyType) {
-    Strategy.Password ->
-      PasswordFactorView(destination, uiState, viewModel, chrome, onUseAnotherMethod)
+    Strategy.Password -> PasswordFactorView(state, screen, flow, chrome, onUseAnotherMethod)
     Strategy.Passkey -> {
-      LaunchedEffect(destination) { viewModel.attemptAutomatically(factor, stage) }
+      LaunchedEffect(Unit) { screen.attemptAutomatically() }
       ReverificationPasskeyScreen(
         chrome = chrome,
         isLoading = state.isLoading,
-        onContinue = { viewModel.verifyWithCredential(factor, stage) },
+        onContinue = screen::verifyWithCredential,
         onUseAnotherMethod = onUseAnotherMethod,
       )
     }
     Strategy.TrustedDevice -> {
-      LaunchedEffect(destination) { viewModel.attemptAutomatically(factor, stage) }
+      LaunchedEffect(Unit) { screen.attemptAutomatically() }
       ReverificationBiometricScreen(
         chrome = chrome,
         isLoading = state.isLoading,
-        onContinue = { viewModel.verifyWithCredential(factor, stage) },
+        onContinue = screen::verifyWithCredential,
         onUseAnotherMethod = onUseAnotherMethod,
       )
     }
     Strategy.BackupCode ->
       ReverificationBackupCodeScreen(
         chrome = chrome,
-        code = secret,
+        code = state.input,
         state = state,
-        onCodeChange = onSecretChange,
-        onSubmit = { viewModel.verifyBackupCode(secret) },
+        onCodeChange = screen::updateInput,
+        onSubmit = screen::verifyBackupCode,
         onUseAnotherMethod = onUseAnotherMethod,
       )
-    else -> CodeFactorView(destination, state.codeState, viewModel, chrome, onUseAnotherMethod)
+    else -> {
+      LaunchedEffect(Unit) { screen.sendCodeIfNeeded() }
+      ReverificationCodeScreen(
+        chrome = chrome,
+        factor = factor,
+        codeState = state.codeState,
+        onCodeChange = { code ->
+          if (state.codeState == VerificationUiState.IncorrectCode) screen.resetCodeState()
+          if (code.length == CODE_LENGTH) screen.verifyCode(code)
+        },
+        onResend = screen::resendCode,
+        onUseAnotherMethod = onUseAnotherMethod,
+      )
+    }
   }
 }
 
 @Composable
+@SuppressLint("ComposeViewModelForwarding")
 private fun PasswordFactorView(
-  destination: ReverificationDestination.FactorEntry,
-  uiState: ReverificationUiState,
-  viewModel: ReverificationViewModel,
+  state: ReverificationScreenState,
+  screen: ReverificationFactorViewModel,
+  flow: ReverificationViewModel,
   chrome: ReverificationChrome,
   onUseAnotherMethod: (() -> Unit)?,
 ) {
-  val state = uiState.screen
-  val password = uiState.secretInput[destination].orEmpty()
-  val resetFactor = viewModel.resetPasswordFactor
+  val resetFactor = flow.resetPasswordFactor
   val reason = state.passwordResetReason
   ReverificationPasswordScreen(
     chrome = chrome,
-    password = password,
+    password = state.input,
     state = state,
-    onPasswordChange = { viewModel.updateSecretInput(destination, it) },
-    onSubmit = { viewModel.verifyPassword(password) },
+    onPasswordChange = screen::updateInput,
+    onSubmit = screen::verifyPassword,
     onResetPassword =
       if (resetFactor != null && reason != null) {
-        { viewModel.navigate(ReverificationDestination.NewPassword(resetFactor, reason)) }
+        { flow.navigate(ReverificationDestination.NewPassword(resetFactor, reason)) }
       } else {
         null
       },
-    onUseAnotherMethod = onUseAnotherMethod,
-  )
-}
-
-@Composable
-private fun CodeFactorView(
-  destination: ReverificationDestination.FactorEntry,
-  codeState: VerificationUiState,
-  viewModel: ReverificationViewModel,
-  chrome: ReverificationChrome,
-  onUseAnotherMethod: (() -> Unit)?,
-) {
-  val (factor, stage) = destination
-  LaunchedEffect(destination) { viewModel.sendCodeIfNeeded(factor, stage) }
-  ReverificationCodeScreen(
-    chrome = chrome,
-    factor = factor,
-    codeState = codeState,
-    onCodeChange = { code ->
-      if (codeState == VerificationUiState.IncorrectCode) viewModel.resetCodeState()
-      if (code.length == CODE_LENGTH) viewModel.verifyCode(factor, stage, code)
-    },
-    onResend = { viewModel.sendCode(factor, stage) },
     onUseAnotherMethod = onUseAnotherMethod,
   )
 }
