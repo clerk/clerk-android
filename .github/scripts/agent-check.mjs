@@ -29,7 +29,7 @@ const BUILD_INPUTS = [
 
 const STRINGS = /^source\/ui\/src\/main\/res\/values[^/]*\/strings\.xml$/;
 const SCRIPTS = /^\.github\/scripts\//;
-const E2E_RUNNER = /^e2e-tests\//;
+const E2E_RUNNER = /^(e2e-tests|\.claude\/skills)\//;
 
 const inside = (file, dir) => file === dir || file.startsWith(`${dir}/`);
 

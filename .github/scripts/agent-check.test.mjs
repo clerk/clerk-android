@@ -43,6 +43,10 @@ describe('plan', () => {
     assert.equal(plan(['source/ui/src/main/res/values/colors.xml']).translations, false);
   });
 
+  it('runs the e2e runner tests when a skill page changed', () => {
+    assert.equal(plan(['.claude/skills/verify-clerk-android/SKILL.md']).e2eRunner, true);
+  });
+
   it('runs the e2e runner and script tests for their own changes', () => {
     const steps = plan(['e2e-tests/src/cli.ts', '.github/scripts/github.mjs']);
     assert.equal(steps.e2eRunner, true);
