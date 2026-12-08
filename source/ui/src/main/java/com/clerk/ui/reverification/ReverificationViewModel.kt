@@ -159,7 +159,11 @@ internal class ReverificationViewModel(
     _state.update { it.copy(errorMessage = null) }
   }
 
-  fun showError(message: String) {
+  fun showError(message: String, fromEntryId: Int) {
+    if (_state.value.backStack.lastOrNull()?.id == fromEntryId) setError(message)
+  }
+
+  private fun setError(message: String) {
     _state.update { it.copy(errorMessage = message) }
   }
 
@@ -175,9 +179,13 @@ internal class ReverificationViewModel(
     updateNewPasswordState { it.copy(signOutOfOtherSessions = value) }
   }
 
-  fun rejectNewPassword(message: String, fromEntryId: Int) {
+  fun rejectNewPassword(message: String, password: String, fromEntryId: Int) {
+    val current = _state.value
+    val formIsOpen =
+      current.backStack.any { it.destination is ReverificationDestination.NewPassword }
+    if (!formIsOpen || current.newPassword.password != password) return
     updateNewPasswordState { it.copy(error = message) }
-    if (_state.value.backStack.lastOrNull()?.id == fromEntryId) navigateBack()
+    if (current.backStack.lastOrNull()?.id == fromEntryId) navigateBack()
   }
 
   private fun updateNewPasswordState(transform: (NewPasswordState) -> NewPasswordState) {
@@ -199,10 +207,11 @@ internal class ReverificationViewModel(
       .await()
   }
 
-  fun sendCodeIfNeeded(factor: Factor, stage: ReverificationStage) {
-    if (factor.strategyType == Strategy.Totp) return
-    if (currentCodeChallenge == codeKey(factor, stage)) return
-    sendCode(factor, stage)
+  fun sendCodeIfNeeded(factor: Factor, stage: ReverificationStage): Boolean {
+    val needed =
+      factor.strategyType != Strategy.Totp && currentCodeChallenge != codeKey(factor, stage)
+    if (needed) sendCode(factor, stage)
+    return needed
   }
 
   fun sendCode(factor: Factor, stage: ReverificationStage) {
@@ -216,7 +225,7 @@ internal class ReverificationViewModel(
       if (result is ClerkResult.Failure) {
         if (challengeGeneration == generation) currentCodeChallenge = null
         ClerkLog.e("Failed to send a reverification code: ${result.errorMessage}")
-        showError(result.errorMessage)
+        setError(result.errorMessage)
       }
     }
   }
