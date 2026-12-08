@@ -264,6 +264,67 @@ class ReverificationViewModelTest {
   }
 
   @Test
+  fun anEarlierPasswordCheckDoesNotOverwriteASecondTryOnTheSameScreen() = runTest {
+    prefersPassword = true
+    val checks = listOf(CompletableDeferred<Unit>(), CompletableDeferred<Unit>())
+    var calls = 0
+    val viewModel = startedViewModel()
+    coEvery { session.verifyWithPassword(any()) } coAnswers
+      {
+        checks[calls++].await()
+        failure("form_password_incorrect")
+      }
+    advanceUntilIdle()
+    viewModel.verifyPassword("first try")
+    advanceUntilIdle()
+    viewModel.navigate(
+      ReverificationDestination.AlternativeMethods(password, ReverificationStage.FIRST_FACTOR)
+    )
+    viewModel.navigateBack()
+    viewModel.verifyPassword("second try")
+    advanceUntilIdle()
+
+    checks[0].complete(Unit)
+    advanceUntilIdle()
+
+    assertTrue(viewModel.state.value.screen.isLoading)
+    assertNull(viewModel.state.value.screen.fieldError)
+    checks[1].complete(Unit)
+    advanceUntilIdle()
+    assertFalse(viewModel.state.value.screen.isLoading)
+    assertEquals("form_password_incorrect", viewModel.state.value.screen.fieldError)
+  }
+
+  @Test
+  fun anEarlierCodeCheckDoesNotOverwriteASecondTryOnTheSameScreen() = runTest {
+    val checks = listOf(CompletableDeferred<Unit>(), CompletableDeferred<Unit>())
+    var calls = 0
+    val viewModel = startedViewModel()
+    coEvery { session.verifyWithEmailCode(any()) } coAnswers
+      {
+        checks[calls++].await()
+        failure("form_code_incorrect")
+      }
+    advanceUntilIdle()
+    viewModel.verifyCode(email, ReverificationStage.FIRST_FACTOR, "111111")
+    advanceUntilIdle()
+    viewModel.navigate(
+      ReverificationDestination.AlternativeMethods(email, ReverificationStage.FIRST_FACTOR)
+    )
+    viewModel.navigateBack()
+    viewModel.verifyCode(email, ReverificationStage.FIRST_FACTOR, "222222")
+    advanceUntilIdle()
+
+    checks[0].complete(Unit)
+    advanceUntilIdle()
+
+    assertEquals(VerificationUiState.Verifying, viewModel.state.value.screen.codeState)
+    checks[1].complete(Unit)
+    advanceUntilIdle()
+    assertEquals(VerificationUiState.IncorrectCode, viewModel.state.value.screen.codeState)
+  }
+
+  @Test
   fun noUsableFactorGoesToGetHelp() = runTest {
     val viewModel =
       startedViewModel(
