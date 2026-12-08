@@ -103,6 +103,7 @@ internal class ReverificationViewModel(
   private val challengeOrder = Mutex()
   private var challengeGeneration = 0
   private var currentCodeChallenge: String? = null
+  private var loadingRequest = 0
   private val automaticAttempts = mutableSetOf<ReverificationDestination>()
 
   init {
@@ -145,14 +146,7 @@ internal class ReverificationViewModel(
       ReverificationFactors.startingFactor(availableFactors(stage), stage, prefersPassword())?.let {
         ReverificationDestination.FactorEntry(it, stage)
       } ?: ReverificationDestination.GetHelp
-    _state.update {
-      it.copy(
-        phase = ReverificationPhase.Ready,
-        backStack = listOf(root),
-        screen = ReverificationScreenState(),
-        secretInput = emptyMap(),
-      )
-    }
+    _state.update { it.withBackStack(listOf(root)).copy(phase = ReverificationPhase.Ready) }
   }
 
   private fun setPhase(phase: ReverificationPhase) {
@@ -192,20 +186,16 @@ internal class ReverificationViewModel(
 
   fun navigate(destination: ReverificationDestination) {
     _state.update {
-      it.copy(backStack = it.backStack + destination, screen = ReverificationScreenState())
+      val earlier = it.backStack.indexOf(destination)
+      it.withBackStack(
+        if (earlier >= 0) it.backStack.take(earlier + 1) else it.backStack + destination
+      )
     }
   }
 
   fun navigateBack(): Boolean {
     if (_state.value.backStack.size <= 1) return false
-    _state.update {
-      val backStack = it.backStack.dropLast(1)
-      it.copy(
-        backStack = backStack,
-        screen = ReverificationScreenState(),
-        secretInput = it.secretInput.filterKeys { destination -> destination in backStack },
-      )
-    }
+    _state.update { it.withBackStack(it.backStack.dropLast(1)) }
     return true
   }
 
@@ -250,7 +240,7 @@ internal class ReverificationViewModel(
     val submittedOn = topDestination
     when (val result = session.verifyWithPassword(password)) {
       is ClerkResult.Success -> {
-        setScreen { ReverificationScreenState() }
+        setScreenWhileOn(submittedOn) { ReverificationScreenState() }
         handle(result.value)
       }
       is ClerkResult.Failure ->
@@ -268,7 +258,7 @@ internal class ReverificationViewModel(
     val submittedOn = topDestination
     when (val result = session.verifyWithBackupCode(code.trim())) {
       is ClerkResult.Success -> {
-        setScreen { ReverificationScreenState() }
+        setScreenWhileOn(submittedOn) { ReverificationScreenState() }
         handle(result.value)
       }
       is ClerkResult.Failure ->
@@ -316,7 +306,7 @@ internal class ReverificationViewModel(
       when (val result = attemptCode(session, factor, stage, code, newPassword)) {
         null -> setScreenWhileOn(submittedOn) { it.copy(codeState = VerificationUiState.Idle) }
         is ClerkResult.Success -> {
-          setScreen { it.copy(codeState = VerificationUiState.Verified) }
+          setScreenWhileOn(submittedOn) { it.copy(codeState = VerificationUiState.Verified) }
           handle(result.value)
         }
         is ClerkResult.Failure -> onCodeFailure(factor, submittedOn, result)
@@ -387,12 +377,13 @@ internal class ReverificationViewModel(
   private fun runOnce(action: suspend (Session) -> Unit) {
     val session = session ?: return
     if (screen.isLoading) return
+    val request = ++loadingRequest
     setScreen { it.copy(isLoading = true) }
     viewModelScope.launch {
       try {
         action(session)
       } finally {
-        setScreen { it.copy(isLoading = false) }
+        if (loadingRequest == request) setScreen { it.copy(isLoading = false) }
       }
     }
   }
@@ -457,6 +448,16 @@ internal class ReverificationViewModel(
     const val UNKNOWN_STATUS_MESSAGE = "Clerk returned a reverification status it doesn't know."
   }
 }
+
+private fun ReverificationUiState.withBackStack(backStack: List<ReverificationDestination>) =
+  copy(
+    backStack = backStack,
+    screen = ReverificationScreenState(),
+    secretInput = secretInput.filterKeys { it in backStack },
+    newPassword =
+      if (backStack.any { it is ReverificationDestination.NewPassword }) newPassword
+      else NewPasswordState(),
+  )
 
 private val ClerkResult.Failure<ClerkErrorResponse>.paramName: String?
   get() =
