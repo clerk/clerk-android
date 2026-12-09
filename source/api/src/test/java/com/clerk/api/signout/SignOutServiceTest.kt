@@ -119,6 +119,7 @@ class SignOutServiceTest {
     SessionTokenFetcher.shared.reset()
     SessionTokenFetcher.shared.clearSignedOutSessions()
     Clerk.environment = null
+    Clerk.stateStore.reset()
   }
 
   private fun setupActiveSession() {
@@ -138,24 +139,48 @@ class SignOutServiceTest {
   }
 
   @Test
-  fun `signOut clears device token on successful server sign-out`() = runTest {
+  fun `signOut keeps the device token and the client after the server signs out`() = runTest {
     setupActiveSession()
     StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, "test_device_token")
-
-    coEvery { mockSessionApi.deleteSessions(any()) } returns ClerkResult.success(Client())
+    coEvery { mockSessionApi.deleteSessions(any()) } coAnswers
+      {
+        firstArg<ManualClientSyncRequest>()
+          .recordResponse(requestDeviceToken = "test_device_token", responseDeviceToken = null)
+        ClerkResult.success(Client(id = "test_client_id"))
+      }
     coEvery { mockClientApi.getSkippingClientId(any(), any()) } returns
-      ClerkResult.success(Client())
-
-    assertTrue(StorageHelper.loadValue(StorageKey.DEVICE_TOKEN) != null)
+      ClerkResult.success(Client(id = "new_client_id"))
 
     val result = SignOutService.signOut()
 
     assertTrue("Sign-out should succeed", result is ClerkResult.Success)
-    assertNull("Device token should be deleted", StorageHelper.loadValue(StorageKey.DEVICE_TOKEN))
+    assertEquals("test_device_token", StorageHelper.loadValue(StorageKey.DEVICE_TOKEN))
+    assertEquals("test_client_id", Clerk.client.id)
     assertNull("Session should be cleared", Clerk.session)
     assertNull("User should be cleared", Clerk.user)
     assertFalse("isSignedIn should be false", Clerk.isSignedIn)
   }
+
+  @Test
+  fun `signOut drops the device token and the client when the server refuses the sign-out`() =
+    runTest {
+      setupActiveSession()
+      StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, "test_device_token")
+      coEvery { mockSessionApi.deleteSessions(any()) } returns
+        ClerkResult.httpFailure(code = 500, error = ClerkErrorResponse(errors = emptyList()))
+      coEvery { mockClientApi.getSkippingClientId(any(), any()) } answers
+        {
+          arg<ManualClientSyncRequest?>(1)?.recordResponse(null, null)
+          ClerkResult.success(Client(id = "new_client_id"))
+        }
+
+      val result = SignOutService.signOut()
+
+      assertTrue("Sign-out should return failure", result is ClerkResult.Failure)
+      assertNull(StorageHelper.loadValue(StorageKey.DEVICE_TOKEN))
+      assertEquals("new_client_id", Clerk.client.id)
+      assertFalse("isSignedIn should be false", Clerk.isSignedIn)
+    }
 
   @Test
   fun `signOut clears device token even when server sign-out fails`() = runTest {
@@ -266,7 +291,11 @@ class SignOutServiceTest {
   @Test
   fun `signOut refuses tokens for a session the caller kept`() = runTest {
     setupActiveSession()
-    coEvery { mockSessionApi.deleteSessions(any()) } returns ClerkResult.success(Client())
+    coEvery { mockSessionApi.deleteSessions(any()) } coAnswers
+      {
+        firstArg<ManualClientSyncRequest>().recordResponse(null, null)
+        ClerkResult.success(Client())
+      }
     coEvery { mockClientApi.getSkippingClientId(any(), any()) } returns
       ClerkResult.success(Client())
 
@@ -284,7 +313,7 @@ class SignOutServiceTest {
   @Test
   fun `signOut fences the held session before the client is cleared`() = runTest {
     setupActiveSession()
-    coEvery { mockSessionApi.deleteSessions(any()) } returns ClerkResult.success(Client())
+    coEvery { mockSessionApi.deleteSessions(any()) } throws IOException("Network error")
     coEvery { mockClientApi.getSkippingClientId(any(), any()) } returns
       ClerkResult.success(Client())
     val store = Clerk.stateStore
@@ -323,7 +352,7 @@ class SignOutServiceTest {
       every { lateSession.status } returns Session.SessionStatus.ACTIVE
       coEvery { mockSessionApi.deleteSessions(any()) } coAnswers
         {
-          Clerk.updateClient(Client(sessions = listOf(lateSession)))
+          Clerk.updateClient(Client(id = "test_client_id", sessions = listOf(lateSession)))
           firstArg<ManualClientSyncRequest>()
             .recordResponse(requestDeviceToken = null, responseDeviceToken = null)
           ClerkResult.success(Client())
@@ -352,9 +381,9 @@ class SignOutServiceTest {
       mockkObject(RestoreCredentials)
       coEvery { RestoreCredentials.clearSilently() } coAnswers
         {
-          Clerk.updateClient(Client(sessions = listOf(lateSession)))
+          Clerk.updateClient(Client(id = "test_client_id", sessions = listOf(lateSession)))
         }
-      coEvery { mockSessionApi.deleteSessions(any()) } returns ClerkResult.success(Client())
+      coEvery { mockSessionApi.deleteSessions(any()) } throws IOException("Network error")
       coEvery { mockClientApi.getSkippingClientId(any(), any()) } returns
         ClerkResult.success(Client())
 
@@ -438,13 +467,13 @@ class SignOutServiceTest {
     mockkObject(Clerk)
     every { Clerk.clientOrNull } returns null
     StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, "test_device_token")
-    coEvery { mockSessionApi.deleteSessions(any()) } returns ClerkResult.success(Client())
+    coEvery { mockSessionApi.deleteSessions(any()) } throws IOException("Network error")
     coEvery { mockClientApi.getSkippingClientId(any(), any()) } returns
       ClerkResult.success(Client())
 
     val result = SignOutService.signOut()
 
-    assertTrue(result is ClerkResult.Success)
+    assertTrue(result is ClerkResult.Failure)
     assertNull(StorageHelper.loadValue(StorageKey.DEVICE_TOKEN))
   }
 
@@ -452,9 +481,7 @@ class SignOutServiceTest {
   fun `signOut refreshes client after local sign-out cleanup`() = runTest {
     setupActiveSession()
     StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, "test_device_token")
-    val stillSignedInClient = mockClient
-    coEvery { mockSessionApi.deleteSessions(any()) } returns
-      ClerkResult.success(stillSignedInClient)
+    coEvery { mockSessionApi.deleteSessions(any()) } throws IOException("Network error")
     var deviceTokenAtRefresh: String? = "not-refreshed"
     var sessionAtRefresh: Session? = mockSession
     val refreshedClient = Client(id = "refreshed_client_id")
@@ -468,7 +495,7 @@ class SignOutServiceTest {
 
     val result = SignOutService.signOut()
 
-    assertTrue("Sign-out should succeed", result is ClerkResult.Success)
+    assertTrue("Sign-out should return failure", result is ClerkResult.Failure)
     coVerify(exactly = 1) { mockClientApi.getSkippingClientId(any(), any()) }
     assertNull("Device token should be cleared before the refresh", deviceTokenAtRefresh)
     assertNull("Session should be cleared before the refresh", sessionAtRefresh)
@@ -478,12 +505,12 @@ class SignOutServiceTest {
   @Test
   fun `signOut tolerates client refresh failure`() = runTest {
     setupActiveSession()
-    coEvery { mockSessionApi.deleteSessions(any()) } returns ClerkResult.success(Client())
+    coEvery { mockSessionApi.deleteSessions(any()) } throws IOException("Network error")
     coEvery { mockClientApi.getSkippingClientId(any(), any()) } throws Exception("Refresh failed")
 
     val result = SignOutService.signOut()
 
-    assertTrue("Sign-out should still succeed", result is ClerkResult.Success)
+    assertTrue("Sign-out should return the server failure", result is ClerkResult.Failure)
     coVerify(exactly = 1) { mockClientApi.getSkippingClientId(any(), any()) }
     assertNull("Session should still be cleared", Clerk.session)
     assertNull("User should still be cleared", Clerk.user)
@@ -523,7 +550,7 @@ class SignOutServiceTest {
   @Test
   fun `cancelling signOut during client refresh propagates cancellation`() = runTest {
     setupActiveSession()
-    coEvery { mockSessionApi.deleteSessions(any()) } returns ClerkResult.success(Client())
+    coEvery { mockSessionApi.deleteSessions(any()) } throws IOException("Network error")
     coEvery { mockClientApi.getSkippingClientId(any(), any()) } coAnswers { awaitCancellation() }
 
     var result: ClerkResult<Unit, ClerkErrorResponse>? = null

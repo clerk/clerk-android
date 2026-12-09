@@ -6786,6 +6786,7 @@ public final class com/clerk/api/signup/SignUpExtensionsKt {
 
 public final class com/clerk/api/signup/SignUpKt {
 	public static final fun attemptVerification (Lcom/clerk/api/signup/SignUp;Lcom/clerk/api/signup/SignUp$AttemptVerificationParams;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun emailVerificationStrategyPreferring (Lcom/clerk/api/signup/SignUp;Lcom/clerk/api/auth/types/Strategy;)Ljava/lang/String;
 	public static final fun get (Lcom/clerk/api/signup/SignUp;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun get$default (Lcom/clerk/api/signup/SignUp;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun getEmailVerificationStrategy (Lcom/clerk/api/signup/SignUp;)Ljava/lang/String;

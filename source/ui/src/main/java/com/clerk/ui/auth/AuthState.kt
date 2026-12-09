@@ -194,6 +194,7 @@ internal class AuthState(
   private fun route(input: AuthRoutingInput, onAuthComplete: () -> Unit) {
     val context =
       AuthRoutingContext(
+        preferredEmailStrategy = preferredEmailStrategy,
         organizationSelectionIsForced = Clerk.organizationSelectionIsForced,
         lastSubmittedIdentifier = lastSubmittedIdentifier,
         startingFirstFactor = { it.startingFirstFactorPreferring(preferredEmailStrategy) },
