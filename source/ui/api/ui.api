@@ -351,9 +351,38 @@ public final class com/clerk/ui/reverification/ReverificationCancellationExcepti
 	public static final field $stable I
 }
 
+public final class com/clerk/ui/reverification/ReverificationResult {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun <init> (Lcom/clerk/ui/reverification/ReverificationResult$PasswordReset;)V
+	public synthetic fun <init> (Lcom/clerk/ui/reverification/ReverificationResult$PasswordReset;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcom/clerk/ui/reverification/ReverificationResult$PasswordReset;
+	public final fun copy (Lcom/clerk/ui/reverification/ReverificationResult$PasswordReset;)Lcom/clerk/ui/reverification/ReverificationResult;
+	public static synthetic fun copy$default (Lcom/clerk/ui/reverification/ReverificationResult;Lcom/clerk/ui/reverification/ReverificationResult$PasswordReset;ILjava/lang/Object;)Lcom/clerk/ui/reverification/ReverificationResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPasswordReset ()Lcom/clerk/ui/reverification/ReverificationResult$PasswordReset;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/clerk/ui/reverification/ReverificationResult$PasswordReset {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;Z)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Z
+	public final fun copy (Ljava/lang/String;Z)Lcom/clerk/ui/reverification/ReverificationResult$PasswordReset;
+	public static synthetic fun copy$default (Lcom/clerk/ui/reverification/ReverificationResult$PasswordReset;Ljava/lang/String;ZILjava/lang/Object;)Lcom/clerk/ui/reverification/ReverificationResult$PasswordReset;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNewPassword ()Ljava/lang/String;
+	public final fun getSignOutOfOtherSessions ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/clerk/ui/reverification/ReverifyKt {
 	public static final fun reverify (Lcom/clerk/api/Clerk;Lcom/clerk/api/session/ReverificationConfig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun reverify (Lcom/clerk/api/Clerk;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun reverifyPassingResult (Lcom/clerk/api/Clerk;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/clerk/ui/signin/code/VerificationState {

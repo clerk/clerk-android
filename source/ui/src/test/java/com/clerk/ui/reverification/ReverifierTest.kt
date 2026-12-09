@@ -16,7 +16,7 @@ class ReverifierTest {
   private val signedIn = SignedInIdentity(clientId = "client_1", sessionId = "sess_1")
   private var identity = signedIn
   private val presented = mutableListOf<Pair<SessionVerification.Level, SignedInIdentity>>()
-  private var outcome = ReverificationOutcome.VERIFIED
+  private var outcome: ReverificationOutcome = ReverificationOutcome.Verified()
   private var duringPresent: () -> Unit = {}
   private var satisfied = false
   private var duringCheck: () -> Unit = {}
@@ -77,6 +77,34 @@ class ReverifierTest {
   }
 
   @Test
+  fun theBlockGetsNullFirstAndTheScreensResultOnTheRetry() = runTest {
+    val reset = ReverificationResult(ReverificationResult.PasswordReset("new-password", false))
+    outcome = ReverificationOutcome.Verified(reset)
+    val received = mutableListOf<ReverificationResult?>()
+
+    val result = reverifier.run { reverification ->
+      received += reverification
+      if (received.size == 1) apiReverificationRequired else ClerkResult.success("retried")
+    }
+
+    assertEquals("retried", (result as ClerkResult.Success).value)
+    assertEquals(listOf(null, reset), received)
+  }
+
+  @Test
+  fun aBlockThatSucceedsFirstGetsNull() = runTest {
+    val received = mutableListOf<ReverificationResult?>()
+
+    reverifier.run { reverification ->
+      received += reverification
+      ClerkResult.success("done")
+    }
+
+    assertEquals(listOf<ReverificationResult?>(null), received)
+    assertTrue(presented.isEmpty())
+  }
+
+  @Test
   fun theRetryRunsOnlyOnceEvenWhenItAsksForReverificationAgain() = runTest {
     var runs = 0
     val result = reverifier.run { apiReverificationRequired.also { runs++ } }
@@ -88,7 +116,7 @@ class ReverifierTest {
 
   @Test
   fun aClosedScreenReturnsACancelledFailureWithoutRetrying() = runTest {
-    outcome = ReverificationOutcome.CANCELLED
+    outcome = ReverificationOutcome.Cancelled
     var runs = 0
 
     val result = reverifier.run { apiReverificationRequired.also { runs++ } }
@@ -99,7 +127,7 @@ class ReverifierTest {
 
   @Test
   fun aScreenThatCannotShowReturnsTheOriginalFailure() = runTest {
-    outcome = ReverificationOutcome.NOT_PRESENTED
+    outcome = ReverificationOutcome.NotPresented
     var runs = 0
 
     val result = reverifier.run { apiReverificationRequired.also { runs++ } }
@@ -209,7 +237,7 @@ class ReverifierTest {
 
     val result = reverifier.verify(ReverificationConfig.Strict)
 
-    assertTrue(result is ClerkResult.Success)
+    assertEquals(ReverificationResult(), (result as ClerkResult.Success).value)
     assertTrue(presented.isEmpty())
   }
 
@@ -233,8 +261,18 @@ class ReverifierTest {
   }
 
   @Test
+  fun anUnsatisfiedRequirementReturnsWhatHappenedOnTheScreen() = runTest {
+    val reset = ReverificationResult(ReverificationResult.PasswordReset("new-password", true))
+    outcome = ReverificationOutcome.Verified(reset)
+
+    val result = reverifier.verify(ReverificationConfig.Strict)
+
+    assertEquals(reset, (result as ClerkResult.Success).value)
+  }
+
+  @Test
   fun aRequirementClosedOnTheScreenIsCancelled() = runTest {
-    outcome = ReverificationOutcome.CANCELLED
+    outcome = ReverificationOutcome.Cancelled
 
     val result = reverifier.verify(ReverificationConfig.Lax)
 
@@ -252,7 +290,7 @@ class ReverifierTest {
 
   @Test
   fun aRequirementThatCannotShowFails() = runTest {
-    outcome = ReverificationOutcome.NOT_PRESENTED
+    outcome = ReverificationOutcome.NotPresented
 
     val result = reverifier.verify(ReverificationConfig.Strict)
 

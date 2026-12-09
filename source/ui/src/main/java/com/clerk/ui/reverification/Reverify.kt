@@ -35,6 +35,29 @@ import com.clerk.api.session.reverificationRequiredOrNull
  */
 public suspend fun <T : Any, E : Any> Clerk.reverify(
   block: suspend () -> ClerkResult<T, E>
+): ClerkResult<T, E> = Reverifier.shared.run { _ -> block() }
+
+/**
+ * Runs [block], and when it fails because the action needs the user to verify their identity again,
+ * shows Clerk's reverification screen and runs [block] once more, passing it what happened on the
+ * screen.
+ *
+ * It works like the [reverify] whose block takes no argument, and also tells [block] when the user
+ * reset their password on the screen. The first run gets `null`. The second run gets the screen's
+ * [ReverificationResult], so [block] can send [ReverificationResult.PasswordReset.newPassword] in
+ * place of a password the reset replaced.
+ *
+ * ```kotlin
+ * val result = Clerk.reverifyPassingResult { reverification ->
+ *   val current = reverification?.passwordReset?.newPassword ?: form.currentPassword
+ *   user.updatePassword(currentPassword = current, newPassword = form.newPassword)
+ * }
+ * ```
+ *
+ * @return What the [reverify] whose block takes no argument returns.
+ */
+public suspend fun <T : Any, E : Any> Clerk.reverifyPassingResult(
+  block: suspend (ReverificationResult?) -> ClerkResult<T, E>
 ): ClerkResult<T, E> = Reverifier.shared.run(block)
 
 /**
@@ -45,23 +68,28 @@ public suspend fun <T : Any, E : Any> Clerk.reverify(
  * verifies. Call it before a sensitive step, so the user verifies before your app sends the request
  * instead of after your backend rejects it.
  *
+ * When the user resets their password on the screen, the result's
+ * [ReverificationResult.passwordReset] holds the new password, so your app doesn't send the old one
+ * afterwards.
+ *
  * ```kotlin
  * if (Clerk.reverify(ReverificationConfig.Strict) is ClerkResult.Success) {
  *   showDeleteAccountForm()
  * }
  * ```
  *
- * @return Success when the user has verified within [reverification], before the call or on the
- *   screen. When the user closes the screen, or a different session becomes active while it shows,
- *   a failure whose [ClerkResult.Failure.throwable] is a [ReverificationCancellationException]. A
- *   failure with an [IllegalArgumentException] when [reverification] is a
- *   [ReverificationConfig.Custom] whose level is unknown or whose `afterMinutes` isn't positive,
- *   and with an [IllegalStateException] when no one is signed in or your app shows no activity to
- *   open the screen over.
+ * @return Success with what happened on the screen when the user has verified within
+ *   [reverification], or with a [ReverificationResult] whose [ReverificationResult.passwordReset]
+ *   is `null` when they already had and no screen showed. When the user closes the screen, or a
+ *   different session becomes active while it shows, a failure whose
+ *   [ClerkResult.Failure.throwable] is a [ReverificationCancellationException]. A failure with an
+ *   [IllegalArgumentException] when [reverification] is a [ReverificationConfig.Custom] whose level
+ *   is unknown or whose `afterMinutes` isn't positive, and with an [IllegalStateException] when no
+ *   one is signed in or your app shows no activity to open the screen over.
  */
 public suspend fun Clerk.reverify(
   reverification: ReverificationConfig
-): ClerkResult<Unit, Nothing> = Reverifier.shared.verify(reverification)
+): ClerkResult<ReverificationResult, Nothing> = Reverifier.shared.verify(reverification)
 
 /**
  * The [ClerkResult.Failure.throwable] that [reverify] returns when the user closes the
@@ -73,10 +101,13 @@ public class ReverificationCancellationException internal constructor() :
 
 internal data class SignedInIdentity(val clientId: String?, val sessionId: String?)
 
-internal enum class ReverificationOutcome {
-  VERIFIED,
-  CANCELLED,
-  NOT_PRESENTED,
+internal sealed interface ReverificationOutcome {
+  data class Verified(val result: ReverificationResult = ReverificationResult()) :
+    ReverificationOutcome
+
+  data object Cancelled : ReverificationOutcome
+
+  data object NotPresented : ReverificationOutcome
 }
 
 internal class Reverifier(
@@ -85,7 +116,9 @@ internal class Reverifier(
     suspend (SessionVerification.Level, SignedInIdentity) -> ReverificationOutcome,
   private val isSatisfied: (ReverificationConfig, SignedInIdentity) -> Boolean = { _, _ -> false },
 ) {
-  suspend fun verify(reverification: ReverificationConfig): ClerkResult<Unit, Nothing> {
+  suspend fun verify(
+    reverification: ReverificationConfig
+  ): ClerkResult<ReverificationResult, Nothing> {
     val identity = currentIdentity()
     val level = reverification.levelOrNull
     return when {
@@ -93,21 +126,24 @@ internal class Reverifier(
       identity.sessionId == null ->
         ClerkResult.unknownFailure(IllegalStateException(NOT_SIGNED_IN_MESSAGE))
       isSatisfied(reverification, identity) ->
-        if (currentIdentity() == identity) ClerkResult.success(Unit) else cancelled()
+        if (currentIdentity() == identity) ClerkResult.success(ReverificationResult())
+        else cancelled()
       else ->
-        when (present(level, identity)) {
-          ReverificationOutcome.VERIFIED ->
-            if (currentIdentity() == identity) ClerkResult.success(Unit) else cancelled()
-          ReverificationOutcome.CANCELLED -> cancelled()
-          ReverificationOutcome.NOT_PRESENTED ->
+        when (val outcome = present(level, identity)) {
+          is ReverificationOutcome.Verified ->
+            if (currentIdentity() == identity) ClerkResult.success(outcome.result) else cancelled()
+          ReverificationOutcome.Cancelled -> cancelled()
+          ReverificationOutcome.NotPresented ->
             ClerkResult.unknownFailure(IllegalStateException(NOT_PRESENTED_MESSAGE))
         }
     }
   }
 
-  suspend fun <T : Any, E : Any> run(block: suspend () -> ClerkResult<T, E>): ClerkResult<T, E> {
+  suspend fun <T : Any, E : Any> run(
+    block: suspend (ReverificationResult?) -> ClerkResult<T, E>
+  ): ClerkResult<T, E> {
     val identity = currentIdentity()
-    val first = block()
+    val first = block(null)
     val required = (first as? ClerkResult.Failure)?.reverificationRequiredOrNull()
     val level = required?.levelOrNull
     return when {
@@ -117,11 +153,11 @@ internal class Reverifier(
         ClerkResult.unknownFailure(IllegalStateException(NOT_SIGNED_IN_MESSAGE))
       currentIdentity() != identity -> cancelled()
       else ->
-        when (present(level, identity)) {
-          ReverificationOutcome.VERIFIED ->
-            if (currentIdentity() == identity) block() else cancelled()
-          ReverificationOutcome.CANCELLED -> cancelled()
-          ReverificationOutcome.NOT_PRESENTED -> first
+        when (val outcome = present(level, identity)) {
+          is ReverificationOutcome.Verified ->
+            if (currentIdentity() == identity) block(outcome.result) else cancelled()
+          ReverificationOutcome.Cancelled -> cancelled()
+          ReverificationOutcome.NotPresented -> first
         }
     }
   }

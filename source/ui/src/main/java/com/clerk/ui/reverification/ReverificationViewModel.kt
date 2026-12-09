@@ -38,7 +38,7 @@ internal sealed interface ReverificationPhase {
 
   data class Failed(val message: String) : ReverificationPhase
 
-  data class Complete(val sessionId: String) : ReverificationPhase
+  data class Complete(val sessionId: String, val result: ReverificationResult) : ReverificationPhase
 }
 
 internal data class ReverificationEntry(val id: Int, val destination: ReverificationDestination)
@@ -79,6 +79,7 @@ internal class ReverificationViewModel(
   private val challengeOrder = Mutex()
   private var challengeGeneration = 0
   private var currentCodeChallenge: String? = null
+  private var passwordReset: ReverificationResult.PasswordReset? = null
 
   init {
     viewModelScope.launch { start() }
@@ -109,7 +110,7 @@ internal class ReverificationViewModel(
       SessionVerification.Status.COMPLETE -> {
         val session = session ?: return
         session.fetchToken(GetTokenOptions(skipCache = true))
-        setPhase(ReverificationPhase.Complete(session.id))
+        setPhase(ReverificationPhase.Complete(session.id, ReverificationResult(passwordReset)))
       }
       SessionVerification.Status.UNKNOWN ->
         setPhase(ReverificationPhase.Failed(UNKNOWN_STATUS_MESSAGE))
@@ -203,11 +204,19 @@ internal class ReverificationViewModel(
    * so a dropped success would leave the user stuck.
    */
   suspend fun attemptOutlivingScreen(
-    request: suspend (Session) -> ClerkResult<SessionVerification, ClerkErrorResponse>?
+    passwordReset: ReverificationResult.PasswordReset? = null,
+    request: suspend (Session) -> ClerkResult<SessionVerification, ClerkErrorResponse>?,
   ): ClerkResult<SessionVerification, ClerkErrorResponse>? {
     val session = session ?: return null
     return viewModelScope
-      .async { request(session)?.also { if (it is ClerkResult.Success) handle(it.value) } }
+      .async {
+        request(session)?.also {
+          if (it is ClerkResult.Success) {
+            if (passwordReset != null) this@ReverificationViewModel.passwordReset = passwordReset
+            handle(it.value)
+          }
+        }
+      }
       .await()
   }
 

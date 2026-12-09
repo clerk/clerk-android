@@ -43,10 +43,10 @@ internal class ReverificationActivity : ComponentActivity() {
     }
   }
 
-  internal fun onVerified(sessionId: String) {
+  internal fun onVerified(sessionId: String, result: ReverificationResult) {
     if (request == null || verified != null) return
     val handoff = HostResumed(this, ::deliverVerified)
-    verified = Verified(sessionId, handoff)
+    verified = Verified(sessionId, result, handoff)
     application.registerActivityLifecycleCallbacks(handoff)
     finish()
   }
@@ -54,7 +54,9 @@ internal class ReverificationActivity : ComponentActivity() {
   private fun deliverVerified() {
     val verified = verified ?: return
     application.unregisterActivityLifecycleCallbacks(verified.handoff)
-    request?.let { ReverificationPresenter.shared.complete(it, verified.sessionId) }
+    request?.let {
+      ReverificationPresenter.shared.complete(it, verified.sessionId, verified.result)
+    }
   }
 
   override fun finish() {
@@ -70,7 +72,11 @@ internal class ReverificationActivity : ComponentActivity() {
     super.onDestroy()
   }
 
-  private class Verified(val sessionId: String, val handoff: HostResumed)
+  private class Verified(
+    val sessionId: String,
+    val result: ReverificationResult,
+    val handoff: HostResumed,
+  )
 
   private class HostResumed(
     private val screen: ReverificationActivity,

@@ -57,25 +57,29 @@ internal class ReverificationPresenter(
     var step = nextStep(level, identity)
     while (step is Step.Wait) {
       step.request.awaitEnd()
-      if (currentIdentity() != identity) return ReverificationOutcome.CANCELLED
+      if (currentIdentity() != identity) return ReverificationOutcome.Cancelled
       step = nextStep(level, identity)
     }
     if (step is Step.Show) launch(step.request)
     return awaitOutcome(step.request)
   }
 
-  fun complete(request: ReverificationRequest, verifiedSessionId: String?) {
+  fun complete(
+    request: ReverificationRequest,
+    verifiedSessionId: String?,
+    result: ReverificationResult = ReverificationResult(),
+  ) {
     val outcome =
       if (request.identity.sessionId == verifiedSessionId) {
-        ReverificationOutcome.VERIFIED
+        ReverificationOutcome.Verified(result)
       } else {
-        ReverificationOutcome.CANCELLED
+        ReverificationOutcome.Cancelled
       }
     end(request, outcome)
   }
 
   fun dismiss(request: ReverificationRequest) {
-    end(request, ReverificationOutcome.CANCELLED)
+    end(request, ReverificationOutcome.Cancelled)
   }
 
   private fun nextStep(level: SessionVerification.Level, identity: SignedInIdentity): Step =
@@ -109,7 +113,7 @@ internal class ReverificationPresenter(
             ClerkLog.w("Couldn't show the reverification screen: ${e.message}")
             false
           }
-        if (!shown) end(request, ReverificationOutcome.NOT_PRESENTED)
+        if (!shown) end(request, ReverificationOutcome.NotPresented)
       }
     val started =
       synchronized(lock) {
@@ -134,7 +138,7 @@ internal class ReverificationPresenter(
             if (it && active === request) active = null
           }
         }
-      if (abandoned) end(request, ReverificationOutcome.CANCELLED)
+      if (abandoned) end(request, ReverificationOutcome.Cancelled)
     }
 
   private fun end(request: ReverificationRequest, outcome: ReverificationOutcome) {

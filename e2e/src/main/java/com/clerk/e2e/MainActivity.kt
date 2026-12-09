@@ -156,6 +156,7 @@ private fun SignedInHome(user: User, session: Session, open: (VerifyScreen) -> U
   TextAction("Reverify with a reset code", E2ETags.Home.RESET_PASSWORD_REVERIFICATION) {
     open(VerifyScreen.ResetPasswordReverification)
   }
+  ReverifyFirstFactor()
   TextAction("Native to Web SSO", E2ETags.Home.NATIVE_TO_WEB) { open(VerifyScreen.NativeToWeb) }
   TextAction("Sign out", E2ETags.Auth.SIGN_OUT) { scope.launch { Clerk.auth.signOut() } }
 }

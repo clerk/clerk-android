@@ -8,6 +8,8 @@ import com.clerk.api.session.fetchToken
 import com.clerk.api.session.startVerification
 import com.clerk.api.session.verifyWithPassword
 import com.clerk.api.session.verifyWithResetPasswordEmailCode
+import com.clerk.api.session.verifyWithResetPasswordPhoneCode
+import com.clerk.api.session.verifyWithTOTP
 import io.mockk.coEvery
 import io.mockk.coVerify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -125,7 +127,86 @@ class ReverificationViewModelTest : ReverificationViewModelTestBase() {
     advanceUntilIdle()
 
     coVerify { session.fetchToken(match { it.skipCache }) }
-    assertEquals(ReverificationPhase.Complete("sess_1"), viewModel.state.value.phase)
+    assertEquals(
+      ReverificationPhase.Complete("sess_1", ReverificationResult()),
+      viewModel.state.value.phase,
+    )
+  }
+
+  @Test
+  fun completingWithAResetPasswordEmailCodeReportsTheNewPassword() = runTest {
+    val viewModel = startedViewModel()
+    coEvery { session.verifyWithResetPasswordEmailCode(any(), any(), any()) } returns
+      ClerkResult.success(verification(SessionVerification.Status.COMPLETE))
+    advanceUntilIdle()
+    viewModel.navigate(ReverificationDestination.NewPassword(resetEmail, PasswordResetReason.PWNED))
+    viewModel.updateNewPassword("Fresh-Evidence-0000")
+    viewModel.updateSignOutOfOtherSessions(true)
+    viewModel.navigate(firstFactor(resetEmail))
+
+    viewModel.screen().verifyCode("424242")
+    advanceUntilIdle()
+
+    assertEquals(
+      ReverificationPhase.Complete(
+        "sess_1",
+        ReverificationResult(ReverificationResult.PasswordReset("Fresh-Evidence-0000", true)),
+      ),
+      viewModel.state.value.phase,
+    )
+  }
+
+  @Test
+  fun completingWithAResetPasswordPhoneCodeReportsTheNewPassword() = runTest {
+    val resetPhone =
+      Factor(strategy = Strategy.ResetPasswordPhoneCode.value, phoneNumberId = "idn_phone")
+    val viewModel =
+      startedViewModel(
+        verification(SessionVerification.Status.NEEDS_FIRST_FACTOR, listOf(phone, resetPhone))
+      )
+    coEvery { session.verifyWithResetPasswordPhoneCode(any(), any(), any()) } returns
+      ClerkResult.success(verification(SessionVerification.Status.COMPLETE))
+    advanceUntilIdle()
+    viewModel.navigate(ReverificationDestination.NewPassword(resetPhone, PasswordResetReason.PWNED))
+    viewModel.updateNewPassword("Fresh-Evidence-0000")
+    viewModel.navigate(firstFactor(resetPhone))
+
+    viewModel.screen().verifyCode("424242")
+    advanceUntilIdle()
+
+    assertEquals(
+      ReverificationPhase.Complete(
+        "sess_1",
+        ReverificationResult(ReverificationResult.PasswordReset("Fresh-Evidence-0000", false)),
+      ),
+      viewModel.state.value.phase,
+    )
+  }
+
+  @Test
+  fun aResetBeforeTheSecondFactorIsReportedOnceTheSecondFactorCompletes() = runTest {
+    val viewModel = startedViewModel()
+    coEvery { session.verifyWithResetPasswordEmailCode(any(), any(), any()) } returns
+      needsSecondFactor
+    coEvery { session.verifyWithTOTP(any()) } returns
+      ClerkResult.success(verification(SessionVerification.Status.COMPLETE))
+    advanceUntilIdle()
+    viewModel.navigate(ReverificationDestination.NewPassword(resetEmail, PasswordResetReason.PWNED))
+    viewModel.updateNewPassword("Fresh-Evidence-0000")
+    viewModel.navigate(firstFactor(resetEmail))
+    viewModel.screen().verifyCode("424242")
+    advanceUntilIdle()
+
+    viewModel.screen().verifyCode("123456")
+    advanceUntilIdle()
+
+    assertEquals(
+      ReverificationPhase.Complete(
+        "sess_1",
+        ReverificationResult(ReverificationResult.PasswordReset("Fresh-Evidence-0000", false)),
+      ),
+      viewModel.state.value.phase,
+    )
   }
 
   @Test

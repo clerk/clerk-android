@@ -41,7 +41,7 @@ import kotlinx.collections.immutable.toImmutableList
 internal fun ReverificationView(
   level: SessionVerification.Level,
   sessionId: String?,
-  onVerified: (sessionId: String) -> Unit,
+  onVerified: (sessionId: String, result: ReverificationResult) -> Unit,
   onClose: () -> Unit,
 ) {
   ClerkThemeOverrideProvider(clerkTheme = null) {
@@ -66,7 +66,7 @@ internal fun ReverificationView(
 private fun ReverificationContent(
   level: SessionVerification.Level,
   sessionId: String?,
-  onVerified: (sessionId: String) -> Unit,
+  onVerified: (sessionId: String, result: ReverificationResult) -> Unit,
   onClose: () -> Unit,
   viewModel: ReverificationViewModel = viewModel { ReverificationViewModel(level, sessionId) },
 ) {
@@ -91,7 +91,9 @@ private fun ReverificationContent(
     }
   }
   val phase = state.phase
-  LaunchedEffect(phase) { if (phase is ReverificationPhase.Complete) onVerified(phase.sessionId) }
+  LaunchedEffect(phase) {
+    if (phase is ReverificationPhase.Complete) onVerified(phase.sessionId, phase.result)
+  }
 
   val chrome =
     ReverificationChrome(
