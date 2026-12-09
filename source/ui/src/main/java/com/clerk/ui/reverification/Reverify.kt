@@ -2,6 +2,7 @@ package com.clerk.ui.reverification
 
 import com.clerk.api.Clerk
 import com.clerk.api.network.serialization.ClerkResult
+import com.clerk.api.session.FactorAgeEstimate
 import com.clerk.api.session.ReverificationConfig
 import com.clerk.api.session.ReverificationRequiredException
 import com.clerk.api.session.SessionVerification
@@ -63,10 +64,15 @@ public suspend fun <T : Any, E : Any> Clerk.reverifyPassingResult(
 /**
  * Asks the user to verify their identity again, unless they already did within [reverification].
  *
- * When [com.clerk.api.session.Session.checkAuthorization] with [reverification] is `false`, it
- * shows Clerk's reverification screen over the activity your app shows, and returns once the user
- * verifies. Call it before a sensitive step, so the user verifies before your app sends the request
- * instead of after your backend rejects it.
+ * Unless the user surely verified within [reverification], it shows Clerk's reverification screen
+ * over the activity your app shows, and returns once the user verifies. Call it before a sensitive
+ * step, so the user verifies before your app sends the request instead of after your backend
+ * rejects it.
+ *
+ * The session token counts verification ages in whole minutes, so this call assumes the oldest age
+ * the token allows. It can show the screen while [com.clerk.api.session.Session.checkAuthorization]
+ * with [reverification] is still `true`, and for a one-minute requirement it shows the screen
+ * almost every time.
  *
  * When the user resets their password on the screen, the result's
  * [ReverificationResult.passwordReset] holds the new password, so your app doesn't send the old one
@@ -179,7 +185,7 @@ internal class Reverifier(
         isSatisfied = { reverification, identity ->
           Clerk.session
             ?.takeIf { it.id == identity.sessionId }
-            ?.checkAuthorization(reverification = reverification) == true
+            ?.checkAuthorization(reverification, FactorAgeEstimate.OLDEST_POSSIBLE) == true
         },
       )
   }

@@ -1,5 +1,7 @@
 package com.clerk.api.session
 
+import androidx.annotation.RestrictTo
+
 internal data class CheckAuthorizationParams(
   val role: String? = null,
   val permission: String? = null,
@@ -42,20 +44,37 @@ public sealed class ReverificationConfig {
     ReverificationConfig()
 }
 
+/** How a reverification check ages the factor verification ages in the session token. */
+@RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+public enum class FactorAgeEstimate {
+  /** The token's whole minutes, plus the whole minutes since the token was issued. */
+  ROUNDED_DOWN,
+
+  /**
+   * The oldest age the token allows. A token without an issue time meets no reverification
+   * requirement.
+   */
+  OLDEST_POSSIBLE,
+}
+
 internal object SessionAuthorization {
-  fun evaluate(session: Session, params: CheckAuthorizationParams): Boolean {
+  fun evaluate(
+    session: Session,
+    params: CheckAuthorizationParams,
+    factorAge: FactorAgeEstimate = FactorAgeEstimate.ROUNDED_DOWN,
+    nowMillis: Long = System.currentTimeMillis(),
+  ): Boolean {
     val membership =
       session.user?.organizationMemberships?.firstOrNull {
         it.organization.id == session.lastActiveOrganizationId
       }
     val tokenSelection = SessionTokenFetcher.shared.authorizationTokenSelection(session)
     val jwt = tokenSelection.token?.jwt
-    val nowMillis = System.currentTimeMillis()
     val issuedAtMillis = jwt?.let { jwtManager.issuedAtMillis(it) }
     val factorVerificationAge =
       (jwt?.let { jwtManager.factorVerificationAgeClaim(it) }
           ?: tokenSelection.fallbackFactorVerificationAge)
-        ?.let { ageFactorVerification(it, issuedAtMillis, nowMillis) }
+        ?.let { ageFactorVerification(it, issuedAtMillis, nowMillis, factorAge) }
     return evaluate(
       AuthorizationContext(
         userId = session.user?.id,

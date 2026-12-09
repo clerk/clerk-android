@@ -55,13 +55,22 @@ internal fun ageFactorVerification(
   factorVerificationAge: List<Int>,
   issuedAtMillis: Long?,
   nowMillis: Long,
-): List<Int> {
-  val elapsedMinutes =
-    issuedAtMillis?.let { issuedAt ->
-      ((nowMillis - issuedAt).coerceAtLeast(0L) / MILLIS_PER_MINUTE).toInt()
-    } ?: 0
-  if (elapsedMinutes == 0) {
-    return factorVerificationAge
+  estimate: FactorAgeEstimate = FactorAgeEstimate.ROUNDED_DOWN,
+): List<Int>? {
+  if (issuedAtMillis == null) {
+    return factorVerificationAge.takeIf { estimate == FactorAgeEstimate.ROUNDED_DOWN }
   }
+  val elapsedMillis = (nowMillis - issuedAtMillis).coerceAtLeast(0L)
+  val elapsedMinutes =
+    when (estimate) {
+      FactorAgeEstimate.ROUNDED_DOWN -> (elapsedMillis / MILLIS_PER_MINUTE).toInt()
+      FactorAgeEstimate.OLDEST_POSSIBLE -> oldestPossibleExtraMinutes(elapsedMillis)
+    }
   return factorVerificationAge.map { age -> if (age >= 0) age + elapsedMinutes else age }
 }
+
+// Clerk's backend floors fva to whole minutes when it issues the token, so a real age is under
+// (fva + 1) minutes plus the time since iat. Rounding that time up to whole minutes makes
+// `afterMinutes > fva + extra` hold exactly when that bound is within afterMinutes.
+private fun oldestPossibleExtraMinutes(elapsedMillis: Long): Int =
+  ((elapsedMillis + MILLIS_PER_MINUTE - 1) / MILLIS_PER_MINUTE).toInt()

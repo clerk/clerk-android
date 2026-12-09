@@ -563,9 +563,110 @@ class SessionAuthorizationTest {
       unmockkConstructor(JWT::class)
     }
   }
+
+  @Test
+  fun `a one-minute requirement is met only at the second the token was issued`() {
+    val oneMinute = ReverificationConfig.Custom(SessionVerification.Level.FIRST_FACTOR, 1)
+
+    assertTrue(isMet(oneMinute, fva = listOf(0, -1), millisSinceIssue = 0))
+    assertFalse(isMet(oneMinute, fva = listOf(0, -1), millisSinceIssue = 1_000))
+    assertTrue(
+      isMet(
+        oneMinute,
+        fva = listOf(0, -1),
+        millisSinceIssue = 59_000,
+        estimate = FactorAgeEstimate.ROUNDED_DOWN,
+      )
+    )
+  }
+
+  @Test
+  fun `a requirement is met while the oldest possible age is within it`() {
+    val tenMinutes = ReverificationConfig.Custom(SessionVerification.Level.FIRST_FACTOR, 10)
+
+    assertTrue(isMet(tenMinutes, fva = listOf(5, -1), millisSinceIssue = 240_000))
+    assertFalse(isMet(tenMinutes, fva = listOf(5, -1), millisSinceIssue = 240_500))
+    assertTrue(
+      isMet(
+        tenMinutes,
+        fva = listOf(5, -1),
+        millisSinceIssue = 299_000,
+        estimate = FactorAgeEstimate.ROUNDED_DOWN,
+      )
+    )
+  }
+
+  @Test
+  fun `a token issued after the device's now is still at least its fva old`() {
+    val oneMinute = ReverificationConfig.Custom(SessionVerification.Level.FIRST_FACTOR, 1)
+
+    assertFalse(isMet(oneMinute, fva = listOf(1, -1), millisSinceIssue = -120_000))
+  }
+
+  @Test
+  fun `a factor that was never verified stays unverified as the token ages`() {
+    val secondFactorInThreeMinutes =
+      ReverificationConfig.Custom(SessionVerification.Level.SECOND_FACTOR, 3)
+
+    assertFalse(isMet(secondFactorInThreeMinutes, fva = listOf(5, -1), millisSinceIssue = 1_000))
+  }
+
+  @Test
+  fun `a token without an issue time meets no requirement at the oldest possible age`() {
+    val session =
+      session()
+        .copy(
+          lastActiveToken =
+            TokenResource(jwt = jwtWithClaims(fea = null, pla = null, fva = listOf(0, 0)))
+        )
+
+    assertFalse(
+      session.checkAuthorization(ReverificationConfig.Strict, FactorAgeEstimate.OLDEST_POSSIBLE)
+    )
+    assertTrue(session.checkAuthorization(reverification = ReverificationConfig.Strict))
+  }
+
+  @Test
+  fun `no token meets no requirement at the oldest possible age`() {
+    val session = session(factorVerificationAge = listOf(0, 0))
+
+    assertFalse(
+      session.checkAuthorization(ReverificationConfig.Strict, FactorAgeEstimate.OLDEST_POSSIBLE)
+    )
+    assertTrue(session.checkAuthorization(reverification = ReverificationConfig.Strict))
+  }
+
+  private fun isMet(
+    reverification: ReverificationConfig,
+    fva: List<Int>,
+    millisSinceIssue: Long,
+    estimate: FactorAgeEstimate = FactorAgeEstimate.OLDEST_POSSIBLE,
+  ): Boolean {
+    val session =
+      session(factorVerificationAge = fva)
+        .copy(
+          lastActiveToken =
+            TokenResource(
+              jwt =
+                jwtWithClaims(
+                  fea = null,
+                  pla = null,
+                  fva = fva,
+                  issuedAtSeconds = ISSUED_AT_MILLIS / 1_000,
+                )
+            )
+        )
+    return SessionAuthorization.evaluate(
+      session = session,
+      params = CheckAuthorizationParams(reverification = reverification),
+      factorAge = estimate,
+      nowMillis = ISSUED_AT_MILLIS + millisSinceIssue,
+    )
+  }
 }
 
 private const val REPEATED_CALLS = 100
+private const val ISSUED_AT_MILLIS = 1_800_000_000_000L
 
 private fun clientWith(session: Session): Client =
   Client(id = "client_123", sessions = listOf(session), lastActiveSessionId = session.id)

@@ -4595,6 +4595,14 @@ public final class com/clerk/api/restorecredentials/RestoreCredentials {
 	public final fun signInOnFirstLaunch (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/clerk/api/session/FactorAgeEstimate : java/lang/Enum {
+	public static final field OLDEST_POSSIBLE Lcom/clerk/api/session/FactorAgeEstimate;
+	public static final field ROUNDED_DOWN Lcom/clerk/api/session/FactorAgeEstimate;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/clerk/api/session/FactorAgeEstimate;
+	public static fun values ()[Lcom/clerk/api/session/FactorAgeEstimate;
+}
+
 public final class com/clerk/api/session/GetTokenOptions {
 	public static final field $stable I
 	public fun <init> ()V
@@ -4685,6 +4693,7 @@ public final class com/clerk/api/session/Session {
 	public static final field Companion Lcom/clerk/api/session/Session$Companion;
 	public fun <init> (Ljava/lang/String;Lcom/clerk/api/session/Session$SessionStatus;JLjava/lang/Long;JLcom/clerk/api/session/SessionActivity;Ljava/lang/String;Lkotlinx/serialization/json/JsonElement;Lcom/clerk/api/user/User;Lcom/clerk/api/network/model/userdata/PublicUserData;Ljava/util/List;JJLcom/clerk/api/session/SessionTask;Ljava/util/List;Lcom/clerk/api/network/model/token/TokenResource;)V
 	public synthetic fun <init> (Ljava/lang/String;Lcom/clerk/api/session/Session$SessionStatus;JLjava/lang/Long;JLcom/clerk/api/session/SessionActivity;Ljava/lang/String;Lkotlinx/serialization/json/JsonElement;Lcom/clerk/api/user/User;Lcom/clerk/api/network/model/userdata/PublicUserData;Ljava/util/List;JJLcom/clerk/api/session/SessionTask;Ljava/util/List;Lcom/clerk/api/network/model/token/TokenResource;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun checkAuthorization (Lcom/clerk/api/session/ReverificationConfig;Lcom/clerk/api/session/FactorAgeEstimate;)Z
 	public final fun checkAuthorization (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/clerk/api/session/ReverificationConfig;)Z
 	public static synthetic fun checkAuthorization$default (Lcom/clerk/api/session/Session;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/clerk/api/session/ReverificationConfig;ILjava/lang/Object;)Z
 	public final fun component1 ()Ljava/lang/String;
