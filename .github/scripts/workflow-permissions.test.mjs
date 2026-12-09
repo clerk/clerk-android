@@ -56,6 +56,23 @@ describe('writeGrants', () => {
   it('ignores read grants and comments', () => {
     assert.deepEqual(writeGrants('permissions:\n  contents: read\n  # issues: write\n'), []);
   });
+
+  it('reads inline permission maps at workflow and job scope', () => {
+    const text = [
+      'permissions: {contents: write, issues: read}',
+      'jobs:',
+      '  build:',
+      '    permissions: { pull-requests: write }',
+      '  lint:',
+      '    permissions: {}',
+      '  test:',
+      '    permissions: {contents: read}',
+    ].join('\n');
+    assert.deepEqual(writeGrants(text), [
+      { job: 'workflow', permission: 'contents' },
+      { job: 'build', permission: 'pull-requests' },
+    ]);
+  });
 });
 
 describe('checksOutPullRequestCode', () => {
