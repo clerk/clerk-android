@@ -105,6 +105,16 @@ public suspend fun Clerk.reverify(
 public class ReverificationCancellationException internal constructor() :
   Exception("The user closed reverification before verifying their identity.")
 
+internal val ClerkResult.Failure<*>.isReverificationCancelled: Boolean
+  get() = throwable is ReverificationCancellationException
+
+internal fun <T : Any, E : Any> withRetryFlag(
+  block: suspend (isRetry: Boolean) -> ClerkResult<T, E>
+): suspend () -> ClerkResult<T, E> {
+  var runs = 0
+  return { block(runs++ > 0) }
+}
+
 internal data class SignedInIdentity(val clientId: String?, val sessionId: String?)
 
 internal sealed interface ReverificationOutcome {
