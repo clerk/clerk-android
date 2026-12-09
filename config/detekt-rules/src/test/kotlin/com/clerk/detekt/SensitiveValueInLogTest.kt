@@ -30,6 +30,24 @@ class SensitiveValueInLogTest {
   }
 
   @Test
+  fun `flags values appended after a sanitized URI`() {
+    val findings =
+      rule.lint(
+        """
+        fun a(redirectUri: Uri, token: String) {
+          ClerkLogger.d(SafeUriLog.describe(redirectUri).plus(token))
+        }
+        """
+          .trimIndent()
+      )
+
+    assertEquals(
+      listOf("token"),
+      findings.map { it.message.substringAfter('\'').substringBefore('\'') },
+    )
+  }
+
+  @Test
   fun `allows redacted values and unrelated names`() {
     val findings =
       rule.lint(

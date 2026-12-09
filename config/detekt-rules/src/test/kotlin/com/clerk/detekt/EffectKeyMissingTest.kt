@@ -28,6 +28,39 @@ class EffectKeyMissingTest {
   }
 
   @Test
+  fun `flags reads in a body passed inside the parentheses`() {
+    val findings =
+      rule.lint(
+        """
+        @Composable
+        fun Screen(userId: String) {
+          LaunchedEffect(key1 = Unit, block = { load(userId) })
+        }
+        """
+          .trimIndent()
+      )
+
+    assertEquals(1, findings.size)
+  }
+
+  @Test
+  fun `does not treat produceState initialValue as a key`() {
+    val findings =
+      rule.lint(
+        """
+        @Composable
+        fun Screen(userId: String) {
+          val named = produceState(initialValue = userId) { value = load(userId) }
+          val positional = produceState(userId) { value = load(userId) }
+        }
+        """
+          .trimIndent()
+      )
+
+    assertEquals(2, findings.size)
+  }
+
+  @Test
   fun `allows keyed parameters and rememberUpdatedState`() {
     val findings =
       rule.lint(

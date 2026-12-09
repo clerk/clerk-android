@@ -11,7 +11,7 @@ describe('plan', () => {
   it('checks only the SDK module whose sources changed', () => {
     const { gradle } = plan(['source/api/src/main/kotlin/com/clerk/api/Clerk.kt']);
     assert.deepEqual(gradle, [
-      ':spotlessCheck',
+      'spotlessCheck',
       ':source:api:detekt',
       ':source:api:detektDebug',
       ':source:api:testDebugUnitTest',
@@ -35,12 +35,21 @@ describe('plan', () => {
   });
 
   it('skips spotless when no Kotlin file changed', () => {
-    assert.ok(!plan(['source/ui/src/main/res/values/strings.xml']).gradle.includes(':spotlessCheck'));
+    assert.ok(!plan(['source/ui/src/main/res/values/strings.xml']).gradle.includes('spotlessCheck'));
   });
 
   it('checks translations when a strings file changed', () => {
     assert.equal(plan(['source/ui/src/main/res/values-de/strings.xml']).translations, true);
     assert.equal(plan(['source/ui/src/main/res/values/colors.xml']).translations, false);
+  });
+
+  it('checks translations with --all', () => {
+    assert.equal(plan([], { all: true }).translations, true);
+  });
+
+  it('checks every module when the Gradle wrapper changed', () => {
+    assert.ok(plan(['gradlew']).gradle.includes(':source:api:apiCheck'));
+    assert.ok(plan(['gradlew.bat']).gradle.includes(':source:ui:apiCheck'));
   });
 
   it('runs the e2e runner tests when a skill page changed', () => {

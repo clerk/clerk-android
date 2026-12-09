@@ -7,9 +7,11 @@ import dev.detekt.api.Finding
 import dev.detekt.api.Rule
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtElement
+import org.jetbrains.kotlin.psi.KtLambdaExpression
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
 import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.KtValueArgumentName
+import org.jetbrains.kotlin.psi.ValueArgument
 
 /**
  * Flags a parameter of a composable that a restartable effect reads without listing it as a key.
@@ -45,10 +47,13 @@ class EffectKeyMissing(config: Config = Config.empty) :
   }
 
   private fun reportMissingKeys(effect: KtCallExpression, parameters: Set<String>) {
-    val body = effect.lambdaArguments.lastOrNull()?.getLambdaExpression() ?: return
+    val bodyArgument =
+      effect.valueArguments.lastOrNull { it.getArgumentExpression() is KtLambdaExpression }
+        ?: return
+    val body = bodyArgument.getArgumentExpression() ?: return
     val keys =
       effect.valueArguments
-        .filter { it.getArgumentExpression() != body }
+        .filter { it != bodyArgument && !effect.isInitialValue(it) }
         .flatMap { it.getArgumentExpression()?.referencedNames().orEmpty() }
         .toSet()
     PsiTreeUtil.collectElementsOfType(body, KtNameReferenceExpression::class.java)
@@ -65,6 +70,12 @@ class EffectKeyMissing(config: Config = Config.empty) :
           )
         )
       }
+  }
+
+  private fun KtCallExpression.isInitialValue(argument: ValueArgument): Boolean {
+    if (calleeExpression?.text != "produceState") return false
+    val name = argument.getArgumentName()?.asName?.asString()
+    return name == "initialValue" || (name == null && argument == valueArguments.firstOrNull())
   }
 
   private fun KtElement.referencedNames(): List<String> =

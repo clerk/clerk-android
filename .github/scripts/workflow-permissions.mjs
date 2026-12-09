@@ -6,6 +6,13 @@ const isContent = line => line.trim() !== '' && !line.trim().startsWith('#');
 const keyOf = line => /^\s*([\w-]+):/.exec(line)?.[1];
 const valueOf = line => line.slice(line.indexOf(':') + 1).replace(/\s#.*$/, '').trim();
 
+const inlineEntries = value =>
+  value
+    .replace(/^\{|\}$/g, '')
+    .split(',')
+    .map(entry => entry.split(':').map(part => part.trim()))
+    .filter(([permission, level]) => permission && level);
+
 function jobAt(lines, index) {
   for (let at = index; at >= 0; at--) {
     if (!isContent(lines[at])) continue;
@@ -31,6 +38,11 @@ export function writeGrants(text) {
     if (key === 'permissions') {
       const value = valueOf(line);
       if (value === 'write-all') grants.push({ job: scopeOf(index), permission: 'write-all' });
+      if (value.startsWith('{')) {
+        for (const [permission, level] of inlineEntries(value)) {
+          if (level === 'write') grants.push({ job: scopeOf(index), permission });
+        }
+      }
       if (value !== '') return;
       const indent = indentOf(line);
       for (let child = index + 1; child < lines.length; child++) {

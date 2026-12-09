@@ -25,6 +25,7 @@ const BUILD_INPUTS = [
   /^config\/detekt\//,
   /^[^/]+\.gradle\.kts$/,
   /^gradle\.properties$/,
+  /^gradlew(\.bat)?$/,
 ];
 
 const STRINGS = /^source\/ui\/src\/main\/res\/values[^/]*\/strings\.xml$/;
@@ -39,7 +40,7 @@ export function plan(changedFiles, { all = false } = {}) {
 
   const gradle = new Set();
   const kotlinChanged = everything || changedFiles.some(file => /\.kts?$/.test(file));
-  if (kotlinChanged) gradle.add(':spotlessCheck');
+  if (kotlinChanged) gradle.add('spotlessCheck');
 
   for (const module of SDK_MODULES.filter(touched)) {
     gradle.add(`${module.project}:detekt`);
@@ -61,7 +62,7 @@ export function plan(changedFiles, { all = false } = {}) {
     gradle: [...gradle],
     node,
     e2eRunner: all || changedFiles.some(file => E2E_RUNNER.test(file)),
-    translations: changedFiles.some(file => STRINGS.test(file)),
+    translations: all || changedFiles.some(file => STRINGS.test(file)),
   };
 }
 

@@ -13,6 +13,7 @@ import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
 import org.jetbrains.kotlin.psi.KtSafeQualifiedExpression
+import org.jetbrains.kotlin.psi.KtValueArgumentList
 
 /**
  * Flags a log call that writes a token, secret, session ID, nonce, or raw redirect URI.
@@ -73,10 +74,14 @@ class SensitiveValueInLog(config: Config = Config.empty) :
   private fun KtExpression.isRedacted(): Boolean =
     generateSequence<PsiElement>(this) { it.parent }
       .takeWhile { it !is KtCallExpression || !it.isLogCall() }
-      .any {
-        it is KtClassLiteralExpression ||
-          (it is KtDotQualifiedExpression && it.text.startsWith("SafeUriLog.describe"))
-      } || lastSelector() in SAFE_SELECTORS
+      .any { it is KtClassLiteralExpression || it.isSanitizerArgument() } ||
+      lastSelector() in SAFE_SELECTORS
+
+  private fun PsiElement.isSanitizerArgument(): Boolean {
+    val call = (this as? KtValueArgumentList)?.parent as? KtCallExpression ?: return false
+    val receiver = (call.parent as? KtDotQualifiedExpression)?.receiverExpression?.text
+    return receiver == "SafeUriLog" && call.calleeExpression?.text == "describe"
+  }
 
   private fun KtExpression.lastSelector(): String? =
     when (this) {
@@ -86,11 +91,20 @@ class SensitiveValueInLog(config: Config = Config.empty) :
     }
 
   private fun KtExpression.isSensitive(): Boolean {
-    val name = text.replace(Regex("[^A-Za-z.]"), "").lowercase()
+    val name = withoutArguments().replace(Regex("[^A-Za-z.]"), "").lowercase()
     val words = name.split('.')
     return SENSITIVE_WORDS.any { word -> words.any { it.contains(word) } } ||
       name.endsWith("session.id") ||
       name.contains("sessionid")
+  }
+
+  private fun KtExpression.withoutArguments(): String {
+    var stripped = text
+    while (true) {
+      val next = stripped.replace(Regex("\\([^()]*\\)"), "")
+      if (next == stripped) return stripped
+      stripped = next
+    }
   }
 
   private companion object {
