@@ -35,6 +35,7 @@ import com.clerk.api.session.prepareSecondFactorVerification
 import com.clerk.api.signin.SignIn
 import com.clerk.api.signin.attemptFirstFactor
 import com.clerk.api.signin.attemptSecondFactorImpl
+import com.clerk.api.signin.prepareFirstFactorImpl
 import com.clerk.api.signin.prepareSecondFactor
 import com.clerk.api.signup.SignUp
 import com.clerk.api.sso.GoogleCredentialManagerImpl
@@ -195,6 +196,11 @@ internal object GoogleCredentialAuthenticationService {
     }
   }
 
+  private enum class PasskeyFactor(val label: String, val verificationField: String) {
+    FIRST_FACTOR(label = "first-factor", verificationField = "firstFactorVerification"),
+    SECOND_FACTOR(label = "second-factor", verificationField = "secondFactorVerification"),
+  }
+
   suspend fun authenticateWithPasskey(
     signIn: SignIn,
     allowedCredentialIds: List<String> = emptyList(),
@@ -204,63 +210,87 @@ internal object GoogleCredentialAuthenticationService {
         signIn.status == SignIn.Status.NEEDS_CLIENT_TRUST
     val hasPasskeySecondFactor =
       signIn.supportedSecondFactors?.any { it.strategyType == Strategy.Passkey } == true
+    val isFirstFactorStatus = signIn.status == SignIn.Status.NEEDS_FIRST_FACTOR
+    val hasPasskeyFirstFactor =
+      signIn.supportedFirstFactors?.any { it.strategyType == Strategy.Passkey } == true
 
     return when {
-      !isSecondFactorStatus || !hasPasskeySecondFactor ->
+      isSecondFactorStatus && hasPasskeySecondFactor ->
+        authenticateSignInPasskeyFactor(signIn, allowedCredentialIds, PasskeyFactor.SECOND_FACTOR)
+      isFirstFactorStatus && hasPasskeyFirstFactor ->
+        authenticateSignInPasskeyFactor(signIn, allowedCredentialIds, PasskeyFactor.FIRST_FACTOR)
+      else ->
         signInWithGoogleCredential(
           credentialTypes = listOf(SignIn.CredentialType.PASSKEY),
           allowedCredentialIds = allowedCredentialIds,
         )
-      else -> {
-        val activity =
-          Clerk.credentialActivity()
-            ?: return ClerkResult.unknownFailure(CredentialFlowException.MissingActivity()).also {
-              ClerkLogger.e("Passkey second-factor sign-in requires an active Activity")
-            }
-        val prepareResult =
+    }
+  }
+
+  private suspend fun authenticateSignInPasskeyFactor(
+    signIn: SignIn,
+    allowedCredentialIds: List<String>,
+    factor: PasskeyFactor,
+  ): ClerkResult<SignIn, ClerkErrorResponse> {
+    val activity =
+      Clerk.credentialActivity()
+        ?: return ClerkResult.unknownFailure(CredentialFlowException.MissingActivity()).also {
+          ClerkLogger.e("Passkey ${factor.label} sign-in requires an active Activity")
+        }
+    val prepareResult =
+      when (factor) {
+        PasskeyFactor.FIRST_FACTOR ->
+          signIn.prepareFirstFactorImpl(SignIn.PrepareFirstFactorParams.Passkey())
+        PasskeyFactor.SECOND_FACTOR ->
           signIn.prepareSecondFactor(strategy = SignIn.PrepareSecondFactorStrategy.Passkey)
-        when (prepareResult) {
-          is ClerkResult.Failure -> {
-            ClerkLogger.e(
-              "Failed to prepare passkey second-factor sign-in: ${prepareResult.logSummary()}"
-            )
-            prepareResult
+      }
+    return when (prepareResult) {
+      is ClerkResult.Failure -> {
+        ClerkLogger.e(
+          "Failed to prepare passkey ${factor.label} sign-in: ${prepareResult.logSummary()}"
+        )
+        prepareResult
+      }
+      is ClerkResult.Success -> {
+        val nonce =
+          when (factor) {
+            PasskeyFactor.FIRST_FACTOR -> prepareResult.value.firstFactorVerification?.nonce
+            PasskeyFactor.SECOND_FACTOR -> prepareResult.value.secondFactorVerification?.nonce
           }
-          is ClerkResult.Success -> {
-            val nonce = prepareResult.value.secondFactorVerification?.nonce
-            if (nonce == null) {
-              missingPreparedVerificationNonceFailure("secondFactorVerification")
-            } else {
-              attemptSignInPasskeySecondFactor(
-                activity = activity,
-                signIn = prepareResult.value,
-                allowedCredentialIds = allowedCredentialIds,
-                nonce = nonce,
-              )
-            }
-          }
+        if (nonce == null) {
+          missingPreparedVerificationNonceFailure(factor.verificationField)
+        } else {
+          attemptSignInPasskeyFactor(
+            activity = activity,
+            signIn = prepareResult.value,
+            allowedCredentialIds = allowedCredentialIds,
+            nonce = nonce,
+            factor = factor,
+          )
         }
       }
     }
   }
 
-  private suspend fun attemptSignInPasskeySecondFactor(
+  private suspend fun attemptSignInPasskeyFactor(
     activity: android.app.Activity,
     signIn: SignIn,
     allowedCredentialIds: List<String>,
     nonce: String,
+    factor: PasskeyFactor,
   ): ClerkResult<SignIn, ClerkErrorResponse> =
     catchingClerkResult(
-      onException = { ClerkLogger.e("Passkey second-factor sign-in failed: ${it.message}") }
+      onException = { ClerkLogger.e("Passkey ${factor.label} sign-in failed: ${it.message}") }
     ) {
-      attemptSignInPasskeySecondFactorOrThrow(activity, signIn, allowedCredentialIds, nonce)
+      attemptSignInPasskeyFactorOrThrow(activity, signIn, allowedCredentialIds, nonce, factor)
     }
 
-  private suspend fun attemptSignInPasskeySecondFactorOrThrow(
+  private suspend fun attemptSignInPasskeyFactorOrThrow(
     activity: android.app.Activity,
     signIn: SignIn,
     allowedCredentialIds: List<String>,
     nonce: String,
+    factor: PasskeyFactor,
   ): ClerkResult<SignIn, ClerkErrorResponse> {
     return try {
       val credential =
@@ -272,17 +302,24 @@ internal object GoogleCredentialAuthenticationService {
         )
 
       if (credential is PublicKeyCredential) {
-        signIn.attemptSecondFactorImpl(
-          SignIn.AttemptSecondFactorParams.Passkey(credential.authenticationResponseJson)
-        )
+        when (factor) {
+          PasskeyFactor.FIRST_FACTOR ->
+            signIn.attemptFirstFactor(
+              SignIn.AttemptFirstFactorParams.Passkey(credential.authenticationResponseJson)
+            )
+          PasskeyFactor.SECOND_FACTOR ->
+            signIn.attemptSecondFactorImpl(
+              SignIn.AttemptSecondFactorParams.Passkey(credential.authenticationResponseJson)
+            )
+        }
       } else {
         ClerkResult.unknownFailure(IllegalStateException("Unsupported credential type"))
       }
     } catch (e: GetCredentialException) {
-      ClerkLogger.e("Passkey second-factor sign-in failed: ${e.message}")
+      ClerkLogger.e("Passkey ${factor.label} sign-in failed: ${e.message}")
       classifyGetCredentialFailure(e, listOf(SignIn.CredentialType.PASSKEY))
     } catch (e: CredentialFlowException) {
-      ClerkLogger.e("Passkey second-factor sign-in cannot start: ${e.message}")
+      ClerkLogger.e("Passkey ${factor.label} sign-in cannot start: ${e.message}")
       ClerkResult.unknownFailure(e)
     }
   }

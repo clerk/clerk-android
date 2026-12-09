@@ -100,6 +100,29 @@ class PasskeyMissingNonceTest {
   }
 
   @Test
+  fun `authenticateWithPasskey returns a coded failure when the first factor nonce is missing`() =
+    runTest {
+      val signIn =
+        SignIn(
+          id = "sign_in_123",
+          status = SignIn.Status.NEEDS_FIRST_FACTOR,
+          supportedFirstFactors = listOf(Factor(strategy = "passkey")),
+        )
+      coEvery {
+        signInApi.prepareSignInFirstFactor("sign_in_123", mapOf("strategy" to "passkey"))
+      } returns
+        ClerkResult.success(
+          signIn.copy(firstFactorVerification = Verification(nonce = null, strategy = "passkey"))
+        )
+
+      val result = GoogleCredentialAuthenticationService.authenticateWithPasskey(signIn)
+
+      assertMissingNonceFailure(result)
+      coVerify(exactly = 0) { signInApi.createSignIn(any()) }
+      coVerify(exactly = 0) { credentialManager.getCredential(any(), any()) }
+    }
+
+  @Test
   fun `authenticateWithPasskey returns a coded failure when the second factor nonce is missing`() =
     runTest {
       val signIn =
