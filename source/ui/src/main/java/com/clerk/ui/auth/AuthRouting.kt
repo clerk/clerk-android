@@ -12,9 +12,9 @@ import com.clerk.api.signin.SignIn
 import com.clerk.api.signin.startingFirstFactor
 import com.clerk.api.signin.startingSecondFactor
 import com.clerk.api.signup.SignUp
+import com.clerk.api.signup.emailVerificationStrategyPreferring
 import com.clerk.api.signup.firstFieldToCollect
 import com.clerk.api.signup.firstFieldToVerify
-import com.clerk.api.signup.isEmailLinkVerificationSupported
 import com.clerk.ui.signup.code.SignUpCodeField
 import com.clerk.ui.signup.collectfield.CollectField
 
@@ -29,6 +29,7 @@ internal sealed interface AuthRoutingInput {
 }
 
 internal data class AuthRoutingContext(
+  val preferredEmailStrategy: Strategy? = null,
   val organizationSelectionIsForced: Boolean = false,
   val lastSubmittedIdentifier: String? = null,
   val startingFirstFactor: (SignIn) -> Factor? = { it.startingFirstFactor },
@@ -135,7 +136,8 @@ private fun signUpCommand(
 ): AuthNavigationCommand =
   when (signUp.status) {
     SignUp.Status.ABANDONED -> AuthNavigationCommand.ResetToRoot
-    SignUp.Status.MISSING_REQUIREMENTS -> missingRequirementsCommand(signUp)
+    SignUp.Status.MISSING_REQUIREMENTS ->
+      missingRequirementsCommand(signUp, context.preferredEmailStrategy)
     SignUp.Status.COMPLETE ->
       postAuthCommand(
         session = session,
@@ -146,7 +148,10 @@ private fun signUpCommand(
     SignUp.Status.UNKNOWN -> AuthNavigationCommand.None
   }
 
-private fun missingRequirementsCommand(signUp: SignUp): AuthNavigationCommand {
+private fun missingRequirementsCommand(
+  signUp: SignUp,
+  preference: Strategy?,
+): AuthNavigationCommand {
   val fieldToCollect = signUp.firstFieldToCollect
   val fieldToVerify = signUp.firstFieldToVerify
   return when {
@@ -156,17 +161,18 @@ private fun missingRequirementsCommand(signUp: SignUp): AuthNavigationCommand {
           ?: AuthDestination.SignUpCompleteProfile(signUp.missingFields.count())
       )
     fieldToVerify != null ->
-      verifyFieldDestination(signUp, fieldToVerify)?.let { AuthNavigationCommand.Push(it) }
-        ?: AuthNavigationCommand.ResetToRoot
+      verifyFieldDestination(signUp, fieldToVerify, preference)?.let {
+        AuthNavigationCommand.Push(it)
+      } ?: AuthNavigationCommand.ResetToRoot
     else -> AuthNavigationCommand.None
   }
 }
 
-private fun verifyFieldDestination(signUp: SignUp, field: String): NavKey? =
+private fun verifyFieldDestination(signUp: SignUp, field: String, preference: Strategy?): NavKey? =
   when (field) {
     EMAIL_ADDRESS ->
       signUp.emailAddress?.let { email ->
-        if (signUp.isEmailLinkVerificationSupported) {
+        if (signUp.emailVerificationStrategyPreferring(preference) == Strategy.EmailLink.value) {
           AuthDestination.SignUpEmailLink(emailAddress = email)
         } else {
           AuthDestination.SignUpCode(SignUpCodeField.Email(email))

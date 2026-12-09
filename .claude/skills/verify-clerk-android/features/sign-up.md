@@ -32,7 +32,7 @@ Preconditions:
 
 | State | Where the app decides | What it takes |
 | --- | --- | --- |
-| The email link step | `auth/AuthRouting.kt`, when `signUp.isEmailLinkVerificationSupported` is true | The email link, which the standard instance turns off. A spec turns it on with `host.useSettings({ config: { 'auth_email.verification_strategies': ['email_code', 'email_link'] } })`, as `references/instances.md` lists. No committed spec does |
+| The email link step | `auth/AuthRouting.kt`, when `signUp.emailVerificationStrategyPreferring(preference)` returns `email_link` | The email link, which the standard instance turns off. A spec turns it on with `host.useSettings({ config: { 'auth_email.verification_strategies': ['email_code', 'email_link'] } })`, as `references/instances.md` lists. No committed spec does |
 
 ## Gotchas
 

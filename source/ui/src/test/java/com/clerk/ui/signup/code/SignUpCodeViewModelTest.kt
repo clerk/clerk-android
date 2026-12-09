@@ -2,11 +2,13 @@ package com.clerk.ui.signup.code
 
 import com.clerk.api.Clerk
 import com.clerk.api.auth.Auth
+import com.clerk.api.auth.types.Strategy
 import com.clerk.api.auth.types.VerificationType
 import com.clerk.api.network.model.error.ClerkErrorResponse
 import com.clerk.api.network.model.error.Error
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.signup.SignUp
+import com.clerk.api.signup.emailVerificationStrategyPreferring
 import com.clerk.api.signup.sendEmailCode
 import com.clerk.api.signup.sendPhoneCode
 import com.clerk.api.signup.verifyCode
@@ -55,6 +57,18 @@ class SignUpCodeViewModelTest {
     Dispatchers.resetMain()
     unmockkAll()
   }
+
+  @Test
+  fun `prepare sends email code when preferred even with email links enabled`() =
+    runTest(testDispatcher) {
+      every { signUp.emailVerificationStrategyPreferring(any()) } returns "email_link"
+      every { signUp.emailVerificationStrategyPreferring(Strategy.EmailCode) } returns "email_code"
+      val viewModel = SignUpCodeViewModel()
+      viewModel.prepare(SignUpCodeField.Email("user@example.com"), Strategy.EmailCode)
+      advanceUntilIdle()
+      coVerify(exactly = 1) { signUp.sendEmailCode() }
+      assertEquals(AuthenticationViewState.Idle, viewModel.state.value)
+    }
 
   @Test
   fun `prepare sends the code to the field's channel`() =
