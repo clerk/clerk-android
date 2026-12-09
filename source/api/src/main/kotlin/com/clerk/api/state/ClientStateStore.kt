@@ -164,6 +164,23 @@ internal class ClientStateStore(
     dispatch(commit)
   }
 
+  /** Applies [client] only while the stored client is still [expectedClientId], or none was. */
+  fun applyClientIfStillClient(
+    expectedClientId: String?,
+    client: Client,
+    onReplaceUnderWriteLock: (Client?) -> Unit = {},
+  ): Boolean {
+    val commit =
+      synchronized(lock) {
+        val current = state.clientOrEmptyAfterReset
+        if (expectedClientId != null && current?.id != expectedClientId) return false
+        onReplaceUnderWriteLock(current)
+        commitLocalLocked(client)
+      }
+    dispatch(commit)
+    return true
+  }
+
   fun applyClientIfUnchangedSince(
     expectedRevision: Long,
     client: Client,
@@ -201,13 +218,18 @@ internal class ClientStateStore(
   }
 
   fun removeInvalidatedSession(sessionId: String): Boolean {
+    var hasClient = false
     val commit =
       synchronized(lock) {
         invalidatedSessionIds += sessionId
-        state.clientOrEmptyAfterReset?.let(::commitLocalLocked)
-      } ?: return false
-    dispatch(commit)
-    return true
+        val client = state.clientOrEmptyAfterReset
+        hasClient = client != null
+        client
+          ?.takeIf { it.sessions.any { session -> session.id == sessionId } }
+          ?.let(::commitLocalLocked)
+      }
+    commit?.let(::dispatch)
+    return hasClient
   }
 
   fun replaceClient(client: Client, serverFetchAtMillis: Long) {

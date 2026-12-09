@@ -145,16 +145,13 @@ internal fun UserProfileAccountSwitcherSheet(
             loadingActionId = SIGN_OUT_ALL_ACTION_ID
             errorMessage = null
             scope.launch {
-              when (val result = Clerk.auth.signOut()) {
-                is ClerkResult.Success -> {
-                  loadingActionId = null
-                  sheetState.hide()
-                  onDismissRequest()
-                }
-                is ClerkResult.Failure -> {
-                  loadingActionId = null
-                  errorMessage = result.errorMessage
-                }
+              val result = Clerk.auth.signOut()
+              loadingActionId = null
+              if (result is ClerkResult.Failure && Clerk.isSignedIn) {
+                errorMessage = result.errorMessage
+              } else {
+                sheetState.hide()
+                onDismissRequest()
               }
             }
           },
