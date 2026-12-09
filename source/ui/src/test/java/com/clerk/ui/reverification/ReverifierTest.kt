@@ -18,8 +18,6 @@ class ReverifierTest {
   private val presented = mutableListOf<Pair<SessionVerification.Level, SignedInIdentity>>()
   private var outcome: ReverificationOutcome = ReverificationOutcome.Verified()
   private var duringPresent: () -> Unit = {}
-  private var satisfied = false
-  private var duringCheck: () -> Unit = {}
 
   private val reverifier =
     Reverifier(
@@ -28,10 +26,6 @@ class ReverifierTest {
         presented += level to identity
         duringPresent()
         outcome
-      },
-      isSatisfied = { _, _ ->
-        duringCheck()
-        satisfied
       },
     )
 
@@ -232,28 +226,7 @@ class ReverifierTest {
   }
 
   @Test
-  fun aSatisfiedRequirementSucceedsWithoutPresenting() = runTest {
-    satisfied = true
-
-    val result = reverifier.verify(ReverificationConfig.Strict)
-
-    assertEquals(ReverificationResult(), (result as ClerkResult.Success).value)
-    assertTrue(presented.isEmpty())
-  }
-
-  @Test
-  fun aRequirementSatisfiedForASessionThatIsNoLongerActiveIsCancelled() = runTest {
-    satisfied = true
-    duringCheck = { identity = signedIn.copy(sessionId = "sess_2") }
-
-    val result = reverifier.verify(ReverificationConfig.Strict)
-
-    assertTrue((result as ClerkResult.Failure).throwable is ReverificationCancellationException)
-    assertTrue(presented.isEmpty())
-  }
-
-  @Test
-  fun anUnsatisfiedRequirementPresentsAtItsLevel() = runTest {
+  fun aRequirementAlwaysPresentsAtItsLevel() = runTest {
     val result = reverifier.verify(ReverificationConfig.StrictMfa)
 
     assertTrue(result is ClerkResult.Success)
@@ -261,7 +234,7 @@ class ReverifierTest {
   }
 
   @Test
-  fun anUnsatisfiedRequirementReturnsWhatHappenedOnTheScreen() = runTest {
+  fun aRequirementReturnsWhatHappenedOnTheScreen() = runTest {
     val reset = ReverificationResult(ReverificationResult.PasswordReset("new-password", true))
     outcome = ReverificationOutcome.Verified(reset)
 

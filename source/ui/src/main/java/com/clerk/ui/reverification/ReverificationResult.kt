@@ -5,9 +5,8 @@ package com.clerk.ui.reverification
  *
  * @property passwordReset The password the user set on the screen, or `null` when they verified
  *   without resetting it. The screen offers a reset when Clerk rejects the user's current password,
- *   for example because it was found in a data breach. Once the user resets it, the old password no
- *   longer works, so a request that sends the password it had before the screen, such as a form's
- *   current password, should send [PasswordReset.newPassword] instead.
+ *   for example because it was found in a data breach. Clerk saves the new password when the user
+ *   verifies, so a retried password change shouldn't send it again: reload the user instead.
  */
 public data class ReverificationResult(val passwordReset: PasswordReset? = null) {
   /**
@@ -19,6 +18,6 @@ public data class ReverificationResult(val passwordReset: PasswordReset? = null)
    */
   public data class PasswordReset(val newPassword: String, val signOutOfOtherSessions: Boolean) {
     override fun toString(): String =
-      "PasswordReset(newPassword=****, signOutOfOtherSessions=$signOutOfOtherSessions)"
+      "PasswordReset(newPassword=██, signOutOfOtherSessions=$signOutOfOtherSessions)"
   }
 }

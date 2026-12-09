@@ -1,6 +1,5 @@
 package com.clerk.api.session
 
-import androidx.annotation.RestrictTo
 import com.clerk.api.Clerk
 import com.clerk.api.auth.types.Strategy
 import com.clerk.api.network.ClerkApi
@@ -109,18 +108,6 @@ public data class Session(
         ),
     )
   }
-
-  /** Returns whether the user reverified within [reverification], aging it by [factorAge]. */
-  @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-  public fun checkAuthorization(
-    reverification: ReverificationConfig,
-    factorAge: FactorAgeEstimate,
-  ): Boolean =
-    SessionAuthorization.evaluate(
-      session = this,
-      params = CheckAuthorizationParams(reverification = reverification),
-      factorAge = factorAge,
-    )
 
   @Serializable internal data class StartVerificationParams(val level: String)
 

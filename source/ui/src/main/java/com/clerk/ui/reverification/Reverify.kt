@@ -2,7 +2,6 @@ package com.clerk.ui.reverification
 
 import com.clerk.api.Clerk
 import com.clerk.api.network.serialization.ClerkResult
-import com.clerk.api.session.FactorAgeEstimate
 import com.clerk.api.session.ReverificationConfig
 import com.clerk.api.session.ReverificationRequiredException
 import com.clerk.api.session.SessionVerification
@@ -45,13 +44,21 @@ public suspend fun <T : Any, E : Any> Clerk.reverify(
  *
  * It works like the [reverify] whose block takes no argument, and also tells [block] when the user
  * reset their password on the screen. The first run gets `null`. The second run gets the screen's
- * [ReverificationResult], so [block] can send [ReverificationResult.PasswordReset.newPassword] in
- * place of a password the reset replaced.
+ * [ReverificationResult]. Clerk has already saved a password the user reset, so a password change
+ * can reload the user instead of sending it again.
  *
  * ```kotlin
  * val result = Clerk.reverifyPassingResult { reverification ->
- *   val current = reverification?.passwordReset?.newPassword ?: form.currentPassword
- *   user.updatePassword(currentPassword = current, newPassword = form.newPassword)
+ *   if (reverification?.passwordReset != null) {
+ *     user.reload()
+ *   } else {
+ *     user.updatePassword(
+ *       User.UpdatePasswordParams(
+ *         currentPassword = form.currentPassword,
+ *         newPassword = form.newPassword,
+ *       )
+ *     )
+ *   }
  * }
  * ```
  *
@@ -62,21 +69,15 @@ public suspend fun <T : Any, E : Any> Clerk.reverifyPassingResult(
 ): ClerkResult<T, E> = Reverifier.shared.run(block)
 
 /**
- * Asks the user to verify their identity again, unless they already did within [reverification].
+ * Asks the user to verify their identity again at the level [reverification] asks for.
  *
- * Unless the user surely verified within [reverification], it shows Clerk's reverification screen
- * over the activity your app shows, and returns once the user verifies. Call it before a sensitive
- * step, so the user verifies before your app sends the request instead of after your backend
- * rejects it.
- *
- * The session token counts verification ages in whole minutes, so this call assumes the oldest age
- * the token allows. It can show the screen while [com.clerk.api.session.Session.checkAuthorization]
- * with [reverification] is still `true`, and for a one-minute requirement it shows the screen
- * almost every time.
+ * It shows Clerk's reverification screen over the activity your app shows, and returns once the
+ * user verifies. It always shows the screen, even when the user verified recently; to skip it then,
+ * check [com.clerk.api.session.Session.checkAuthorization] with [reverification] first.
  *
  * When the user resets their password on the screen, the result's
- * [ReverificationResult.passwordReset] holds the new password, so your app doesn't send the old one
- * afterwards.
+ * [ReverificationResult.passwordReset] holds the new password. Clerk has already saved it, so your
+ * app doesn't need to send a password change afterwards.
  *
  * ```kotlin
  * if (Clerk.reverify(ReverificationConfig.Strict) is ClerkResult.Success) {
@@ -84,10 +85,8 @@ public suspend fun <T : Any, E : Any> Clerk.reverifyPassingResult(
  * }
  * ```
  *
- * @return Success with what happened on the screen when the user has verified within
- *   [reverification], or with a [ReverificationResult] whose [ReverificationResult.passwordReset]
- *   is `null` when they already had and no screen showed. When the user closes the screen, or a
- *   different session becomes active while it shows, a failure whose
+ * @return Success with what happened on the screen once the user verifies. When the user closes the
+ *   screen, or a different session becomes active while it shows, a failure whose
  *   [ClerkResult.Failure.throwable] is a [ReverificationCancellationException]. A failure with an
  *   [IllegalArgumentException] when [reverification] is a [ReverificationConfig.Custom] whose level
  *   is unknown or whose `afterMinutes` isn't positive, and with an [IllegalStateException] when no
@@ -128,10 +127,27 @@ internal sealed interface ReverificationOutcome {
 
 internal class Reverifier(
   private val currentIdentity: () -> SignedInIdentity,
-  private val present:
-    suspend (SessionVerification.Level, SignedInIdentity) -> ReverificationOutcome,
-  private val isSatisfied: (ReverificationConfig, SignedInIdentity) -> Boolean = { _, _ -> false },
+  private val presentScreen:
+    suspend (
+      SessionVerification.Level,
+      SignedInIdentity,
+      signOutOfOtherSessionsOnReset: Boolean,
+    ) -> ReverificationOutcome,
+  private val signOutOfOtherSessionsOnReset: Boolean = false,
 ) {
+  constructor(
+    currentIdentity: () -> SignedInIdentity,
+    present: suspend (SessionVerification.Level, SignedInIdentity) -> ReverificationOutcome,
+  ) : this(currentIdentity, { level, identity, _ -> present(level, identity) })
+
+  fun signingOutOfOtherSessionsOnReset(signOut: Boolean): Reverifier =
+    Reverifier(currentIdentity, presentScreen, signOut)
+
+  private suspend fun present(
+    level: SessionVerification.Level,
+    identity: SignedInIdentity,
+  ): ReverificationOutcome = presentScreen(level, identity, signOutOfOtherSessionsOnReset)
+
   suspend fun verify(
     reverification: ReverificationConfig
   ): ClerkResult<ReverificationResult, Nothing> {
@@ -141,9 +157,6 @@ internal class Reverifier(
       level == null -> ClerkResult.unknownFailure(IllegalArgumentException(UNSUPPORTED_MESSAGE))
       identity.sessionId == null ->
         ClerkResult.unknownFailure(IllegalStateException(NOT_SIGNED_IN_MESSAGE))
-      isSatisfied(reverification, identity) ->
-        if (currentIdentity() == identity) ClerkResult.success(ReverificationResult())
-        else cancelled()
       else ->
         when (val outcome = present(level, identity)) {
           is ReverificationOutcome.Verified ->
@@ -191,12 +204,7 @@ internal class Reverifier(
     val shared =
       Reverifier(
         currentIdentity = ::currentSignedInIdentity,
-        present = ReverificationPresenter.shared::present,
-        isSatisfied = { reverification, identity ->
-          Clerk.session
-            ?.takeIf { it.id == identity.sessionId }
-            ?.checkAuthorization(reverification, FactorAgeEstimate.OLDEST_POSSIBLE) == true
-        },
+        presentScreen = ReverificationPresenter.shared::present,
       )
   }
 }

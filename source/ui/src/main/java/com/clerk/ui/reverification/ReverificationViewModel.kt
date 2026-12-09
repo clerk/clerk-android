@@ -61,6 +61,7 @@ internal data class ReverificationUiState(
 internal class ReverificationViewModel(
   private val level: SessionVerification.Level,
   private val sessionId: String?,
+  signOutOfOtherSessions: Boolean = false,
   private val currentSession: () -> Session? = { Clerk.session },
   private val prefersPassword: () -> Boolean = { Clerk.prefersPasswordSignIn },
   private val hasLocalBiometricCredential: () -> Boolean = {
@@ -68,7 +69,8 @@ internal class ReverificationViewModel(
   },
   private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
-  private val _state = MutableStateFlow(ReverificationUiState())
+  private val freshNewPassword = NewPasswordState(signOutOfOtherSessions = signOutOfOtherSessions)
+  private val _state = MutableStateFlow(ReverificationUiState(newPassword = freshNewPassword))
   val state: StateFlow<ReverificationUiState> = _state.asStateFlow()
 
   private var session: Session? = null
@@ -124,7 +126,11 @@ internal class ReverificationViewModel(
       ReverificationFactors.startingFactor(availableFactors(stage), stage, prefersPassword())?.let {
         ReverificationDestination.FactorEntry(it, stage)
       } ?: ReverificationDestination.GetHelp
-    _state.update { it.withBackStack(listOf(entry(root))).copy(phase = ReverificationPhase.Ready) }
+    _state.update {
+      it
+        .withBackStack(freshNewPassword, listOf(entry(root)))
+        .copy(phase = ReverificationPhase.Ready)
+    }
   }
 
   suspend fun refreshBiometricAvailability() {
@@ -151,12 +157,12 @@ internal class ReverificationViewModel(
     get() = ReverificationFactors.resetPasswordFactor(verification?.supportedFirstFactors.orEmpty())
 
   fun navigate(destination: ReverificationDestination) {
-    _state.update { it.withBackStack(it.backStack + entry(destination)) }
+    _state.update { it.withBackStack(freshNewPassword, it.backStack + entry(destination)) }
   }
 
   fun navigateBack(): Boolean {
     if (_state.value.backStack.size <= 1) return false
-    _state.update { it.withBackStack(it.backStack.dropLast(1)) }
+    _state.update { it.withBackStack(freshNewPassword, it.backStack.dropLast(1)) }
     return true
   }
 
@@ -284,10 +290,13 @@ internal class ReverificationViewModel(
   }
 }
 
-private fun ReverificationUiState.withBackStack(backStack: List<ReverificationEntry>) =
+private fun ReverificationUiState.withBackStack(
+  freshNewPassword: NewPasswordState,
+  backStack: List<ReverificationEntry>,
+) =
   copy(
     backStack = backStack,
     newPassword =
       if (backStack.any { it.destination is ReverificationDestination.NewPassword }) newPassword
-      else NewPasswordState(),
+      else freshNewPassword,
   )

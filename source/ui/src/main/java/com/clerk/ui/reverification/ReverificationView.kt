@@ -43,6 +43,7 @@ internal fun ReverificationView(
   sessionId: String?,
   onVerified: (sessionId: String, result: ReverificationResult) -> Unit,
   onClose: () -> Unit,
+  signOutOfOtherSessions: Boolean = false,
 ) {
   ClerkThemeOverrideProvider(clerkTheme = null) {
     ClerkMaterialTheme {
@@ -54,7 +55,7 @@ internal fun ReverificationView(
               .background(ClerkMaterialTheme.colors.background),
           background = DevelopmentModeWarningBackground.White,
         ) {
-          ReverificationContent(level, sessionId, onVerified, onClose)
+          ReverificationContent(level, sessionId, signOutOfOtherSessions, onVerified, onClose)
         }
       }
     }
@@ -66,9 +67,12 @@ internal fun ReverificationView(
 private fun ReverificationContent(
   level: SessionVerification.Level,
   sessionId: String?,
+  signOutOfOtherSessions: Boolean,
   onVerified: (sessionId: String, result: ReverificationResult) -> Unit,
   onClose: () -> Unit,
-  viewModel: ReverificationViewModel = viewModel { ReverificationViewModel(level, sessionId) },
+  viewModel: ReverificationViewModel = viewModel {
+    ReverificationViewModel(level, sessionId, signOutOfOtherSessions = signOutOfOtherSessions)
+  },
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val session by Clerk.sessionFlow.collectAsStateWithLifecycle()

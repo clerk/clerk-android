@@ -218,6 +218,18 @@ class ReverificationViewModelTest : ReverificationViewModelTestBase() {
   }
 
   @Test
+  fun theNewPasswordStepKeepsTheSignOutChoiceItWasGivenThroughTheFirstStep() = runTest {
+    val viewModel = startedViewModel(signOutOfOtherSessions = true)
+    advanceUntilIdle()
+    viewModel.navigate(otherMethods(email))
+    viewModel.navigateBack()
+
+    viewModel.navigate(ReverificationDestination.NewPassword(resetEmail, PasswordResetReason.PWNED))
+
+    assertEquals(true, viewModel.state.value.newPassword.signOutOfOtherSessions)
+  }
+
+  @Test
   fun aFailedStartShowsItsError() = runTest {
     coEvery { session.startVerification(any()) } returns failure("session_exists")
     val viewModel =
@@ -305,10 +317,10 @@ class ReverificationViewModelTest : ReverificationViewModelTestBase() {
     viewModel.updateNewPassword("Fresh-Evidence-0000")
     viewModel.navigate(firstFactor(resetEmail))
 
-    viewModel.pop()
+    viewModel.navigateBack()
     assertEquals("Fresh-Evidence-0000", viewModel.state.value.newPassword.password)
 
-    viewModel.pop()
+    viewModel.navigateBack()
     assertEquals(NewPasswordState(), viewModel.state.value.newPassword)
   }
 
@@ -322,8 +334,8 @@ class ReverificationViewModelTest : ReverificationViewModelTestBase() {
 
     viewModel.navigate(otherMethods(password))
     viewModel.navigate(firstFactor(email))
-    viewModel.pop()
-    viewModel.pop()
+    viewModel.navigateBack()
+    viewModel.navigateBack()
 
     assertSame(passwordScreen, viewModel.screen())
     assertEquals("correct horse", viewModel.screen().state.value.input)

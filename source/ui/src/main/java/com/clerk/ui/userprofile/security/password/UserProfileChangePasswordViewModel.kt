@@ -2,15 +2,17 @@ package com.clerk.ui.userprofile.security.password
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.clerk.api.Clerk
+import com.clerk.api.network.model.error.ClerkErrorResponse
+import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.network.serialization.errorMessage
 import com.clerk.api.network.serialization.onFailure
 import com.clerk.api.network.serialization.onSuccess
 import com.clerk.api.user.User
+import com.clerk.api.user.reload
 import com.clerk.api.user.updatePassword
 import com.clerk.ui.core.common.guardUser
+import com.clerk.ui.reverification.Reverifier
 import com.clerk.ui.reverification.isReverificationCancelled
-import com.clerk.ui.reverification.reverifyPassingResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -29,15 +31,17 @@ internal class UserProfileChangePasswordViewModel : ViewModel() {
     _state.value = State.Loading
     guardUser(userDoesNotExist = { _state.value = State.Error("User does not exist") }) { user ->
       viewModelScope.launch {
-        Clerk.reverifyPassingResult { reverification ->
-            user.updatePassword(
-              User.UpdatePasswordParams(
-                currentPassword =
-                  currentPassword?.let { reverification?.passwordReset?.newPassword ?: it },
-                newPassword = newPassword,
-                signOutOfOtherSessions = signOutOfOtherSessions,
-              )
-            )
+        val params =
+          User.UpdatePasswordParams(
+            currentPassword = currentPassword,
+            newPassword = newPassword,
+            signOutOfOtherSessions = signOutOfOtherSessions,
+          )
+        Reverifier.shared
+          .signingOutOfOtherSessionsOnReset(signOutOfOtherSessions)
+          .run { reverification ->
+            if (reverification?.passwordReset != null) reloadAfterReset(user)
+            else user.updatePassword(params)
           }
           .onSuccess { _state.value = State.Success }
           .onFailure { error ->
@@ -47,6 +51,12 @@ internal class UserProfileChangePasswordViewModel : ViewModel() {
       }
     }
   }
+
+  private suspend fun reloadAfterReset(user: User): ClerkResult<User, ClerkErrorResponse> =
+    when (val reloaded = user.reload()) {
+      is ClerkResult.Success -> reloaded
+      is ClerkResult.Failure -> ClerkResult.success(user)
+    }
 
   fun resetState() {
     _state.value = State.Idle

@@ -37,6 +37,7 @@ import com.clerk.api.user.createTotp
 import com.clerk.api.user.delete
 import com.clerk.api.user.disableTotp
 import com.clerk.api.user.get
+import com.clerk.api.user.reload
 import com.clerk.api.user.update
 import com.clerk.api.user.updatePassword
 import com.clerk.ui.auth.AuthenticationViewState
@@ -538,6 +539,7 @@ class ReverifiedCallEdgeCasesTest {
   private val fixture = GatedCallFixture(dispatcher)
   private var duringPresent: () -> Unit = {}
   private var screenResult = ReverificationResult()
+  private val signOutChoices = CopyOnWriteArrayList<Boolean>()
 
   @Before
   fun setUp() {
@@ -546,7 +548,8 @@ class ReverifiedCallEdgeCasesTest {
     every { Reverifier.shared } returns
       Reverifier(
         currentIdentity = { SignedInIdentity(clientId = "client_1", sessionId = "sess_1") },
-        present = { _, _ ->
+        presentScreen = { _, _, signOut ->
+          signOutChoices += signOut
           duringPresent()
           ReverificationOutcome.Verified(screenResult)
         },
@@ -559,12 +562,78 @@ class ReverifiedCallEdgeCasesTest {
   }
 
   @Test
-  fun changingThePasswordAfterAResetOnTheScreenSendsTheResetPasswordAsTheCurrentOne() =
+  fun changingThePasswordReloadsTheUserInsteadOfSendingItAgainAfterAResetOnTheScreen() =
     runTest(dispatcher) {
       screenResult =
         ReverificationResult(
           ReverificationResult.PasswordReset("reset-password", signOutOfOtherSessions = false)
         )
+      coEvery { fixture.user.updatePassword(any()) } coAnswers { fixture.gated(fixture.user) }
+      var reloads = 0
+      coEvery { fixture.user.reload() } coAnswers
+        {
+          reloads++
+          ClerkResult.success(fixture.user)
+        }
+
+      val viewModel = UserProfileChangePasswordViewModel()
+      viewModel.resetPassword("old-password", "new-password", signOutOfOtherSessions = true)
+      awaitUntil { viewModel.state.value == UserProfileChangePasswordViewModel.State.Success }
+
+      assertEquals(1, fixture.requests)
+      assertEquals(1, reloads)
+    }
+
+  @Test
+  fun changingThePasswordStartsTheScreensSignOutSwitchAtTheFormsChoice() =
+    runTest(dispatcher) {
+      coEvery { fixture.user.updatePassword(any()) } coAnswers { fixture.gated(fixture.user) }
+
+      for (signOut in listOf(true, false)) {
+        fixture.requests = 0
+        val viewModel = UserProfileChangePasswordViewModel()
+        viewModel.resetPassword("old-password", "new-password", signOutOfOtherSessions = signOut)
+        awaitUntil { viewModel.state.value == UserProfileChangePasswordViewModel.State.Success }
+      }
+
+      assertEquals(listOf(true, false), signOutChoices.toList())
+    }
+
+  @Test
+  fun otherGatedCallsStartTheScreensSignOutSwitchOff() =
+    runTest(dispatcher) {
+      coEvery { fixture.user.updatePassword(any()) } coAnswers { fixture.gated(fixture.user) }
+
+      Clerk.reverify {
+        fixture.user.updatePassword(
+          User.UpdatePasswordParams(newPassword = "new-password", signOutOfOtherSessions = true)
+        )
+      }
+
+      assertEquals(listOf(false), signOutChoices.toList())
+    }
+
+  @Test
+  fun changingThePasswordStillSucceedsWhenTheReloadAfterAResetFails() =
+    runTest(dispatcher) {
+      screenResult =
+        ReverificationResult(
+          ReverificationResult.PasswordReset("reset-password", signOutOfOtherSessions = false)
+        )
+      coEvery { fixture.user.updatePassword(any()) } coAnswers { fixture.gated(fixture.user) }
+      coEvery { fixture.user.reload() } returns
+        ClerkResult.apiFailure(ClerkErrorResponse(errors = listOf(Error(code = "network_error"))))
+
+      val viewModel = UserProfileChangePasswordViewModel()
+      viewModel.resetPassword("old-password", "new-password", signOutOfOtherSessions = true)
+      awaitUntil { viewModel.state.value == UserProfileChangePasswordViewModel.State.Success }
+
+      assertEquals(1, fixture.requests)
+    }
+
+  @Test
+  fun changingThePasswordSendsTheFormsPasswordsAgainWithoutAReset() =
+    runTest(dispatcher) {
       val sent = CopyOnWriteArrayList<User.UpdatePasswordParams>()
       coEvery { fixture.user.updatePassword(capture(sent)) } coAnswers
         {
@@ -575,8 +644,7 @@ class ReverifiedCallEdgeCasesTest {
       viewModel.resetPassword("old-password", "new-password", signOutOfOtherSessions = true)
       awaitUntil { viewModel.state.value == UserProfileChangePasswordViewModel.State.Success }
 
-      assertEquals(listOf("old-password", "reset-password"), sent.map { it.currentPassword })
-      assertEquals(listOf("new-password", "new-password"), sent.map { it.newPassword })
+      assertEquals(listOf("old-password", "old-password"), sent.map { it.currentPassword })
     }
 
   @Test
