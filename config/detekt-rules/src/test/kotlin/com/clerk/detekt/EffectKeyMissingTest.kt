@@ -35,6 +35,7 @@ class EffectKeyMissingTest {
         @Composable
         fun Screen(userId: String) {
           LaunchedEffect(key1 = Unit, block = { load(userId) })
+          LaunchedEffect(block = {}, key1 = { userId })
         }
         """
           .trimIndent()
