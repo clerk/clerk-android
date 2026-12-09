@@ -739,21 +739,26 @@ internal fun SignUp.toOAuthResult() = OAuthResult(signUp = this)
 private const val EMAIL_ADDRESS = "email_address"
 
 public val SignUp.emailVerificationStrategy: String
-  get() {
-    val activeStrategy = verifications[EMAIL_ADDRESS]?.strategy
-    if (!activeStrategy.isNullOrBlank()) return activeStrategy
+  get() = emailVerificationStrategyPreferring(null)
 
-    val configuredStrategies = runCatching {
-      Clerk.environment?.userSettings?.attributes?.get(EMAIL_ADDRESS)?.verifications.orEmpty()
-    }
-      .getOrDefault(emptyList())
+/** Selects an enabled email preference, preserving an existing verification strategy. */
+public fun SignUp.emailVerificationStrategyPreferring(preference: AuthStrategy?): String {
+  val activeStrategy = verifications[EMAIL_ADDRESS]?.strategy
+  if (!activeStrategy.isNullOrBlank()) return activeStrategy
 
-    return when {
-      configuredStrategies.contains(AuthStrategy.EmailLink.value) -> AuthStrategy.EmailLink.value
-      configuredStrategies.contains(AuthStrategy.EmailCode.value) -> AuthStrategy.EmailCode.value
-      else -> AuthStrategy.EmailCode.value
-    }
+  val configuredStrategies = runCatching {
+    Clerk.environment?.userSettings?.attributes?.get(EMAIL_ADDRESS)?.verifications.orEmpty()
   }
+    .getOrDefault(emptyList())
+
+  return when {
+    (preference == AuthStrategy.EmailCode || preference == AuthStrategy.EmailLink) &&
+      configuredStrategies.contains(preference.value) -> preference.value
+    configuredStrategies.contains(AuthStrategy.EmailLink.value) -> AuthStrategy.EmailLink.value
+    configuredStrategies.contains(AuthStrategy.EmailCode.value) -> AuthStrategy.EmailCode.value
+    else -> AuthStrategy.EmailCode.value
+  }
+}
 
 public val SignUp.isEmailLinkVerificationSupported: Boolean
   get() = AuthStrategy.from(emailVerificationStrategy) == AuthStrategy.EmailLink

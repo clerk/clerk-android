@@ -60,7 +60,7 @@ private fun SignUpCodeViewImpl(
   val verificationTextState by viewModel.verificationState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
 
-  LaunchedEffect(field) { viewModel.prepare(field) }
+  LaunchedEffect(field) { viewModel.prepare(field, authState.preferredEmailStrategy) }
   AuthStateEffects(
     authState,
     state,
@@ -109,7 +109,7 @@ private fun SignUpCodeViewImpl(
           viewModel.attempt(field = field, code = it)
         }
       },
-      onClickResend = { viewModel.prepare(field) },
+      onClickResend = { viewModel.prepare(field, authState.preferredEmailStrategy) },
     )
   }
 }

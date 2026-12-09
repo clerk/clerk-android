@@ -35,6 +35,12 @@ internal class ManualClientSyncRequest {
     return isCurrent
   }
 
+  /** The device token this request left stored, or [beforeRequest] when no response arrived. */
+  internal fun deviceTokenAfterResponse(beforeRequest: String?): String? {
+    val response = observedResponse.get() ?: return beforeRequest
+    return response.responseDeviceToken ?: response.requestDeviceToken
+  }
+
   private data class DeviceTokenHeaders(
     val requestDeviceToken: String?,
     val responseDeviceToken: String?,
