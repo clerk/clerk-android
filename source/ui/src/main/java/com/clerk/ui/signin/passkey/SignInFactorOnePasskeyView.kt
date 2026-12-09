@@ -95,9 +95,7 @@ internal fun SignInFactorOnePasskeyViewImpl(
     Spacers.Vertical.Spacer32()
     ClerkButton(
       text = stringResource(R.string.continue_text),
-      onClick = {
-        viewModel.authenticate(signIn = Clerk.auth.currentSignIn.takeIf { isSecondFactor })
-      },
+      onClick = { viewModel.authenticate(signIn = Clerk.auth.currentSignIn) },
       modifier = Modifier.fillMaxWidth(),
       isLoading = state is AuthenticationViewState.Loading,
       icons =

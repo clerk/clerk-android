@@ -32,7 +32,7 @@ Preconditions:
 
 | State | Where the app decides | What it takes |
 | --- | --- | --- |
-| The email link step | `auth/AuthRouting.kt`, when `signUp.isEmailLinkVerificationSupported` is true | The email link, which the standard instance turns off. A spec turns it on with `host.useSettings({ config: { 'auth_email.verification_strategies': ['email_code', 'email_link'] } })`, as `references/instances.md` lists. No committed spec does |
+| The email link step | `auth/AuthRouting.kt`, when `signUp.emailVerificationStrategyPreferring(preference)` returns `email_link` | The email link, which the standard instance turns off, and an AuthView that prefers no email strategy, such as the one the home's `Sign in` button opens. A spec turns the link on with `host.useSettings({ config: { 'auth_email.verification_strategies': ['email_code', 'email_link'] } })`, as `references/instances.md` lists. With the link on, the AuthView that `Sign in preferring the email code` opens (`preferredEmailStrategy = Strategy.EmailCode`) still shows the code step, `clerk.auth.signUp.code`. No committed spec drives either AuthView with the link on |
 
 ## Gotchas
 

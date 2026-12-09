@@ -3,11 +3,12 @@ package com.clerk.ui.signup.code
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.clerk.api.Clerk
+import com.clerk.api.auth.types.Strategy
 import com.clerk.api.auth.types.VerificationType
 import com.clerk.api.network.serialization.errorMessage
 import com.clerk.api.network.serialization.onFailure
 import com.clerk.api.network.serialization.onSuccess
-import com.clerk.api.signup.isEmailLinkVerificationSupported
+import com.clerk.api.signup.emailVerificationStrategyPreferring
 import com.clerk.api.signup.sendEmailCode
 import com.clerk.api.signup.sendPhoneCode
 import com.clerk.api.signup.verifyCode
@@ -27,9 +28,13 @@ internal class SignUpCodeViewModel : ViewModel() {
   private val _state = MutableStateFlow<AuthenticationViewState>(AuthenticationViewState.Idle)
   val state = _state.asStateFlow()
 
-  fun prepare(field: SignUpCodeField) {
+  fun prepare(field: SignUpCodeField, preferredEmailStrategy: Strategy? = null) {
     val signUp = Clerk.auth.currentSignUp ?: return
-    if (field is SignUpCodeField.Email && signUp.isEmailLinkVerificationSupported) {
+    if (
+      field is SignUpCodeField.Email &&
+        signUp.emailVerificationStrategyPreferring(preferredEmailStrategy) ==
+          Strategy.EmailLink.value
+    ) {
       _state.value = AuthenticationViewState.Success.SignUp(signUp)
       return
     }
