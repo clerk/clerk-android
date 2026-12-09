@@ -537,6 +537,7 @@ class ReverifiedCallEdgeCasesTest {
 
   private val fixture = GatedCallFixture(dispatcher)
   private var duringPresent: () -> Unit = {}
+  private var screenResult = ReverificationResult()
 
   @Before
   fun setUp() {
@@ -547,7 +548,7 @@ class ReverifiedCallEdgeCasesTest {
         currentIdentity = { SignedInIdentity(clientId = "client_1", sessionId = "sess_1") },
         present = { _, _ ->
           duringPresent()
-          ReverificationOutcome.Verified()
+          ReverificationOutcome.Verified(screenResult)
         },
       )
   }
@@ -556,6 +557,27 @@ class ReverifiedCallEdgeCasesTest {
   fun tearDown() {
     unmockkAll()
   }
+
+  @Test
+  fun changingThePasswordAfterAResetOnTheScreenSendsTheResetPasswordAsTheCurrentOne() =
+    runTest(dispatcher) {
+      screenResult =
+        ReverificationResult(
+          ReverificationResult.PasswordReset("reset-password", signOutOfOtherSessions = false)
+        )
+      val sent = CopyOnWriteArrayList<User.UpdatePasswordParams>()
+      coEvery { fixture.user.updatePassword(capture(sent)) } coAnswers
+        {
+          fixture.gated(fixture.user)
+        }
+
+      val viewModel = UserProfileChangePasswordViewModel()
+      viewModel.resetPassword("old-password", "new-password", signOutOfOtherSessions = true)
+      awaitUntil { viewModel.state.value == UserProfileChangePasswordViewModel.State.Success }
+
+      assertEquals(listOf("old-password", "reset-password"), sent.map { it.currentPassword })
+      assertEquals(listOf("new-password", "new-password"), sent.map { it.newPassword })
+    }
 
   @Test
   fun theResetTaskIsNotSentAgainWhenTheScreenAlreadyResetThePassword() =

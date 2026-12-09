@@ -10,7 +10,7 @@ import com.clerk.api.user.User
 import com.clerk.api.user.updatePassword
 import com.clerk.ui.core.common.guardUser
 import com.clerk.ui.reverification.isReverificationCancelled
-import com.clerk.ui.reverification.reverify
+import com.clerk.ui.reverification.reverifyPassingResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -29,13 +29,16 @@ internal class UserProfileChangePasswordViewModel : ViewModel() {
     _state.value = State.Loading
     guardUser(userDoesNotExist = { _state.value = State.Error("User does not exist") }) { user ->
       viewModelScope.launch {
-        val params =
-          User.UpdatePasswordParams(
-            currentPassword = currentPassword,
-            newPassword = newPassword,
-            signOutOfOtherSessions = signOutOfOtherSessions,
-          )
-        Clerk.reverify { user.updatePassword(params) }
+        Clerk.reverifyPassingResult { reverification ->
+            user.updatePassword(
+              User.UpdatePasswordParams(
+                currentPassword =
+                  currentPassword?.let { reverification?.passwordReset?.newPassword ?: it },
+                newPassword = newPassword,
+                signOutOfOtherSessions = signOutOfOtherSessions,
+              )
+            )
+          }
           .onSuccess { _state.value = State.Success }
           .onFailure { error ->
             _state.value =
