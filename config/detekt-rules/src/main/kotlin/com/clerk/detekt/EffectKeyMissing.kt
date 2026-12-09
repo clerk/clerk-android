@@ -47,9 +47,7 @@ class EffectKeyMissing(config: Config = Config.empty) :
   }
 
   private fun reportMissingKeys(effect: KtCallExpression, parameters: Set<String>) {
-    val bodyArgument =
-      effect.valueArguments.lastOrNull { it.getArgumentExpression() is KtLambdaExpression }
-        ?: return
+    val bodyArgument = effect.bodyArgument() ?: return
     val body = bodyArgument.getArgumentExpression() ?: return
     val keys =
       effect.valueArguments
@@ -72,6 +70,13 @@ class EffectKeyMissing(config: Config = Config.empty) :
       }
   }
 
+  private fun KtCallExpression.bodyArgument(): ValueArgument? {
+    val lambdas = valueArguments.filter { it.getArgumentExpression() is KtLambdaExpression }
+    return lambdas.firstOrNull { it.getArgumentName()?.asName?.asString() in BODY_NAMES }
+      ?: lambdaArguments.lastOrNull()
+      ?: lambdas.lastOrNull { it.getArgumentName() == null }
+  }
+
   private fun KtCallExpression.isInitialValue(argument: ValueArgument): Boolean {
     if (calleeExpression?.text != "produceState") return false
     val name = argument.getArgumentName()?.asName?.asString()
@@ -88,6 +93,7 @@ class EffectKeyMissing(config: Config = Config.empty) :
 
   private companion object {
     val EFFECTS = setOf("LaunchedEffect", "DisposableEffect", "produceState")
+    val BODY_NAMES = setOf("block", "effect", "producer")
     val STABLE_HOLDER_SUFFIXES =
       setOf(
         "ViewModel",
