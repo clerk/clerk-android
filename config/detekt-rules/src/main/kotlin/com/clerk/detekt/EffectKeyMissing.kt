@@ -71,10 +71,11 @@ class EffectKeyMissing(config: Config = Config.empty) :
   }
 
   private fun KtCallExpression.bodyArgument(): ValueArgument? {
-    val lambdas = valueArguments.filter { it.getArgumentExpression() is KtLambdaExpression }
-    return lambdas.firstOrNull { it.getArgumentName()?.asName?.asString() in BODY_NAMES }
-      ?: lambdaArguments.lastOrNull()
-      ?: lambdas.lastOrNull { it.getArgumentName() == null }
+    val candidate =
+      valueArguments.firstOrNull { it.getArgumentName()?.asName?.asString() in BODY_NAMES }
+        ?: lambdaArguments.lastOrNull()
+        ?: valueArguments.lastOrNull { it.getArgumentName() == null && !isInitialValue(it) }
+    return candidate?.takeIf { it.getArgumentExpression() is KtLambdaExpression }
   }
 
   private fun KtCallExpression.isInitialValue(argument: ValueArgument): Boolean {

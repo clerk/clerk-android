@@ -36,6 +36,8 @@ class EffectKeyMissingTest {
         fun Screen(userId: String) {
           LaunchedEffect(key1 = Unit, block = { load(userId) })
           LaunchedEffect(block = {}, key1 = { userId })
+          LaunchedEffect({ userId }, block = runner)
+          val state = produceState({ userId })
         }
         """
           .trimIndent()
