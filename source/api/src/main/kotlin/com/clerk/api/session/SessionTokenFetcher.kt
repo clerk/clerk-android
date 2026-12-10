@@ -258,10 +258,7 @@ internal class SessionTokenFetcher(private val jwtManager: JWTManager = JWTManag
     context: FetchContext,
     options: GetTokenOptions,
   ): ClerkResult<TokenResource, ClerkErrorResponse> {
-    ClerkLogger.d(
-      "Fetching token for session ${context.session.id} with options: $options and cache key: " +
-        context.cacheKey
-    )
+    ClerkLogger.d("Fetching session token with options: $options")
 
     return if (options.skipCache) {
       fetchToken(context, options)
@@ -344,10 +341,10 @@ internal class SessionTokenFetcher(private val jwtManager: JWTManager = JWTManag
           null
         } else {
           SessionTokensCache.getToken(context.cacheKey)?.takeIf { token ->
-            ClerkLogger.d("Found cached token for session ${context.session.id}")
+            ClerkLogger.d("Found a cached session token")
             isTokenValid(token, options.expirationBuffer).also { isValid ->
               val cacheStatus = if (isValid) "still valid" else "expired"
-              ClerkLogger.d("Cached token is $cacheStatus for session ${context.session.id}")
+              ClerkLogger.d("Cached session token is $cacheStatus")
             }
           }
         }

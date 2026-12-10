@@ -1,3 +1,9 @@
+## Checking your work
+
+Run `node .github/scripts/agent-check.mjs` before you call a change done. It runs spotless, detekt, the unit or snapshot tests, and `apiCheck` for each Gradle module you changed since `origin/main`, and the script, e2e runner, and translation checks when their files change. A change to the build, such as `gradle/`, `buildSrc/`, or `config/detekt/`, checks every module. Pass `--base <ref>` to compare with another branch, or `--all` to check everything. Fix what it reports, then run it again.
+
+It doesn't replace the device evidence that the "Verifying changes" section asks for.
+
 ## Strings
 
 User-facing text is in `source/ui/src/main/res/values/strings.xml`. Each language has its translations in a `values-<qualifier>/strings.xml` next to it (such as `values-de` or `values-zh-rCN`), under the same names.
