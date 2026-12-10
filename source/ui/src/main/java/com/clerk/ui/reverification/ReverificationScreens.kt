@@ -3,6 +3,7 @@
 package com.clerk.ui.reverification
 
 import android.content.Context
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
@@ -36,6 +37,7 @@ import com.clerk.ui.core.button.standard.ClerkButton
 import com.clerk.ui.core.button.standard.ClerkButtonConfiguration
 import com.clerk.ui.core.button.standard.ClerkButtonDefaults
 import com.clerk.ui.core.button.standard.ClerkTextButton
+import com.clerk.ui.core.dimens.dp16
 import com.clerk.ui.core.dimens.dp24
 import com.clerk.ui.core.dimens.dp72
 import com.clerk.ui.core.input.ClerkCodeInputField
@@ -102,6 +104,7 @@ private fun ContinueButton(
     onClick = onClick,
     isLoading = isLoading,
     isEnabled = isEnabled,
+    paddingValues = PaddingValues(horizontal = dp16),
     icons =
       ClerkButtonDefaults.icons(
         trailingIcon = R.drawable.ic_triangle_right,
