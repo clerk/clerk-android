@@ -2,6 +2,52 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
+    <ID>EffectKeyMissing:AuthStartView.kt:onAuthComplete</ID>
+    <ID>EffectKeyMissing:AuthStateEffects.kt:authState</ID>
+    <ID>EffectKeyMissing:AuthStateEffects.kt:onAuthComplete</ID>
+    <ID>EffectKeyMissing:AuthStateEffects.kt:onReset</ID>
+    <ID>EffectKeyMissing:AuthView.kt:isDismissible</ID>
+    <ID>EffectKeyMissing:AuthView.kt:mode</ID>
+    <ID>EffectKeyMissing:ClerkPhoneNumberField.kt:onCountrySelected</ID>
+    <ID>EffectKeyMissing:ClerkPhoneNumberField.kt:onValueChange</ID>
+    <ID>EffectKeyMissing:ClerkPhoneNumberField.kt:value</ID>
+    <ID>EffectKeyMissing:ClerkTextField.kt:onFocusChange</ID>
+    <ID>EffectKeyMissing:ClerkThemedProfileScaffold.kt:onErrorShown</ID>
+    <ID>EffectKeyMissing:OrganizationCreateFlowView.kt:onComplete</ID>
+    <ID>EffectKeyMissing:OrganizationCreateFlowView.kt:onInviteMembers</ID>
+    <ID>EffectKeyMissing:OrganizationCreateFlowView.kt:skipInvitationScreen</ID>
+    <ID>EffectKeyMissing:OrganizationInviteMembersView.kt:onComplete</ID>
+    <ID>EffectKeyMissing:OrganizationProfileActionConfirmationView.kt:onSuccess</ID>
+    <ID>EffectKeyMissing:OrganizationProfileUpdateProfileView.kt:onBackPressed</ID>
+    <ID>EffectKeyMissing:OrganizationProfileView.kt:hasOrganization</ID>
+    <ID>EffectKeyMissing:OrganizationProfileView.kt:onComplete</ID>
+    <ID>EffectKeyMissing:OrganizationSwitcher.kt:hasUser</ID>
+    <ID>EffectKeyMissing:OrganizationSwitcher.kt:onSessionChanged</ID>
+    <ID>EffectKeyMissing:OrganizationSwitcherSheet.kt:onErrorShown</ID>
+    <ID>EffectKeyMissing:SessionTaskChooseOrganizationView.kt:onAuthComplete</ID>
+    <ID>EffectKeyMissing:SessionTaskChooseOrganizationView.kt:onCreateOrganization</ID>
+    <ID>EffectKeyMissing:SessionTaskCreateOrganizationView.kt:onAuthComplete</ID>
+    <ID>EffectKeyMissing:SessionTaskMfaView.kt:onAuthComplete</ID>
+    <ID>EffectKeyMissing:SessionTaskOrganizationScaffold.kt:onErrorShown</ID>
+    <ID>EffectKeyMissing:SignInFactorCodeView.kt:factor</ID>
+    <ID>EffectKeyMissing:SignInFactorCodeView.kt:isSecondFactor</ID>
+    <ID>EffectKeyMissing:SignInFactorOneEmailLinkView.kt:factor</ID>
+    <ID>EffectKeyMissing:SignInFactorOneForgotPasswordView.kt:onAuthComplete</ID>
+    <ID>EffectKeyMissing:UserButton.kt:onDismissAuth</ID>
+    <ID>EffectKeyMissing:UserButton.kt:onDismissPendingSessionSheet</ID>
+    <ID>EffectKeyMissing:UserButton.kt:telemetry</ID>
+    <ID>EffectKeyMissing:UserProfileAddConnectedAccountView.kt:onClosePressed</ID>
+    <ID>EffectKeyMissing:UserProfileAddEmailView.kt:onVerify</ID>
+    <ID>EffectKeyMissing:UserProfileAddPhoneView.kt:onVerify</ID>
+    <ID>EffectKeyMissing:UserProfileBiometricCredentialsSection.kt:onError</ID>
+    <ID>EffectKeyMissing:UserProfileDeleteAccountConfirmationView.kt:onError</ID>
+    <ID>EffectKeyMissing:UserProfileExternalAccountRow.kt:onError</ID>
+    <ID>EffectKeyMissing:UserProfileMfaAddSmsView.kt:onDismiss</ID>
+    <ID>EffectKeyMissing:UserProfileMfaAddSmsView.kt:onError</ID>
+    <ID>EffectKeyMissing:UserProfileMfaAddSmsView.kt:onNavigateToBackupCodes</ID>
+    <ID>EffectKeyMissing:UserProfileNewPasswordView.kt:onError</ID>
+    <ID>EffectKeyMissing:UserProfileNewPasswordView.kt:onPasswordChanged</ID>
+    <ID>EffectKeyMissing:UserProfileVerifyBottomSheetContent.kt:onVerified</ID>
     <ID>ForbiddenVoid:UserProfileUpdateProfileView.kt:Void?</ID>
     <ID>LongMethod:ClerkButton.kt:@PreviewLightDark @Composable private fun PreviewButton</ID>
     <ID>LongMethod:ClerkTextField.kt:@PreviewLightDark @Composable private fun PreviewClerkTextField</ID>

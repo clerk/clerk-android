@@ -36,9 +36,9 @@ internal fun noSecondFactor(strategy: String): ClerkResult.Failure<ClerkErrorRes
 /**
  * Authenticates this sign-in with a passkey.
  *
- * If this sign-in requires a second factor and advertises passkey support, the existing sign-in is
- * prepared and attempted as a second factor. Otherwise, this starts the existing first-factor
- * passkey flow.
+ * If this sign-in requires a first or second factor and advertises passkey support, the existing
+ * sign-in is prepared and attempted in place. Otherwise, this starts a new discoverable passkey
+ * sign-in flow.
  */
 public suspend fun SignIn.authenticateWithPasskey(
   allowedCredentialIds: List<String> = emptyList()
