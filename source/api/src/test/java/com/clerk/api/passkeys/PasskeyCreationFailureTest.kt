@@ -37,7 +37,7 @@ class PasskeyCreationFailureTest {
     mockkObject(ClerkApi)
     every { ClerkApi.user } returns userApi
     every { passkey.id } returns "passkey_123"
-    coEvery { userApi.createPasskey(any()) } returns ClerkResult.success(passkey)
+    coEvery { userApi.createPasskey(any(), any()) } returns ClerkResult.success(passkey)
     PasskeyCreationService.setCredentialManager(credentialManager)
   }
 

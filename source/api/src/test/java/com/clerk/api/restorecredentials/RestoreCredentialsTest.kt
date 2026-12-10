@@ -118,7 +118,7 @@ class RestoreCredentialsTest {
     val preparedPasskey = preparedPasskey()
     val credentialResponse = CreateRestoreCredentialResponse(REGISTRATION_RESPONSE_JSON)
 
-    coEvery { userApi.createPasskey(any()) } returns ClerkResult.success(preparedPasskey)
+    coEvery { userApi.createPasskey(any(), any()) } returns ClerkResult.success(preparedPasskey)
     coEvery { credentialManager.createCredential(eq(context), capture(request)) } returns
       credentialResponse
     coEvery {
@@ -135,6 +135,7 @@ class RestoreCredentialsTest {
     assertTrue(result is ClerkResult.Success)
     assertEquals(REGISTRATION_REQUEST_JSON, request.captured.requestJson)
     assertTrue(request.captured.isCloudBackupEnabled)
+    coVerify(exactly = 1) { userApi.createPasskey(restoreKey = true, sessionId = any()) }
     coVerify(exactly = 1) {
       userApi.attemptPasskeyVerification(
         passkeyId = preparedPasskey.id,
@@ -151,7 +152,7 @@ class RestoreCredentialsTest {
     val credentialResponse = CreateRestoreCredentialResponse(REGISTRATION_RESPONSE_JSON)
     val cloudBackupValues = mutableListOf<Boolean>()
 
-    coEvery { userApi.createPasskey(any()) } returns ClerkResult.success(preparedPasskey)
+    coEvery { userApi.createPasskey(any(), any()) } returns ClerkResult.success(preparedPasskey)
     coEvery { credentialManager.createCredential(eq(context), any()) } answers
       {
         val request = secondArg<CreateRestoreCredentialRequest>()
@@ -219,7 +220,7 @@ class RestoreCredentialsTest {
 
   @Test
   fun `create rethrows cancellation instead of reporting a failure`() = runTest {
-    coEvery { userApi.createPasskey(any()) } returns ClerkResult.success(preparedPasskey())
+    coEvery { userApi.createPasskey(any(), any()) } returns ClerkResult.success(preparedPasskey())
     coEvery { credentialManager.createCredential(eq(context), any()) } throws
       CancellationException("cancelled")
 
@@ -280,7 +281,7 @@ class RestoreCredentialsTest {
     assertTrue(
       (result as ClerkResult.Failure).throwable is CredentialFlowException.ProviderUnavailable
     )
-    coVerify(exactly = 0) { userApi.createPasskey(any()) }
+    coVerify(exactly = 0) { userApi.createPasskey(any(), any()) }
     coVerify(exactly = 0) { credentialManager.createCredential(any(), any()) }
   }
 
@@ -299,7 +300,7 @@ class RestoreCredentialsTest {
       "A signed-in user is required to create a restore credential.",
       throwable?.message,
     )
-    coVerify(exactly = 0) { userApi.createPasskey(any()) }
+    coVerify(exactly = 0) { userApi.createPasskey(any(), any()) }
   }
 
   @Test
@@ -327,7 +328,7 @@ class RestoreCredentialsTest {
 
     assertTrue(first is ClerkResult.Success)
     assertTrue(second is ClerkResult.Success)
-    coVerify(exactly = 1) { userApi.createPasskey(any()) }
+    coVerify(exactly = 1) { userApi.createPasskey(any(), any()) }
   }
 
   @Test
@@ -340,7 +341,7 @@ class RestoreCredentialsTest {
     first.await()
     second.await()
 
-    coVerify(exactly = 1) { userApi.createPasskey(any()) }
+    coVerify(exactly = 1) { userApi.createPasskey(any(), any()) }
   }
 
   @Test
@@ -352,7 +353,7 @@ class RestoreCredentialsTest {
     signedInAs("user_2")
     RestoreCredentials.createIfMissing()
 
-    coVerify(exactly = 2) { userApi.createPasskey(any()) }
+    coVerify(exactly = 2) { userApi.createPasskey(any(), any()) }
     coVerify(exactly = 0) { userApi.deletePasskey(any(), any()) }
     val state = RestoreCredentialStore.read()
     assertEquals("user_2", state.deviceKeyUserId)
@@ -369,7 +370,7 @@ class RestoreCredentialsTest {
     RestoreCredentials.clear()
     RestoreCredentials.createIfMissing()
 
-    coVerify(exactly = 2) { userApi.createPasskey(any()) }
+    coVerify(exactly = 2) { userApi.createPasskey(any(), any()) }
     coVerify(exactly = 1) { userApi.deletePasskey(passkeyId = "passkey_1", sessionId = any()) }
     assertEquals(
       RestorePasskey(userId = "user_1", passkeyId = "passkey_2"),
@@ -386,7 +387,7 @@ class RestoreCredentialsTest {
     val result = RestoreCredentials.createIfMissing()
 
     assertTrue(result is ClerkResult.Success)
-    coVerify(exactly = 0) { userApi.createPasskey(any()) }
+    coVerify(exactly = 0) { userApi.createPasskey(any(), any()) }
     coVerify(exactly = 0) { credentialManager.createCredential(any(), any()) }
   }
 
@@ -402,7 +403,7 @@ class RestoreCredentialsTest {
 
     assertTrue(first is ClerkResult.Failure)
     assertTrue(second is ClerkResult.Failure)
-    coVerify(exactly = 0) { userApi.createPasskey(any()) }
+    coVerify(exactly = 0) { userApi.createPasskey(any(), any()) }
   }
 
   @Test
@@ -412,7 +413,7 @@ class RestoreCredentialsTest {
     backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
       Clerk.auth.events.collect(events::add)
     }
-    coEvery { userApi.createPasskey(any()) } returns
+    coEvery { userApi.createPasskey(any(), any()) } returns
       ClerkResult.apiFailure(ClerkErrorResponse(errors = emptyList()))
 
     val result = RestoreCredentials.createIfMissing()
@@ -421,7 +422,7 @@ class RestoreCredentialsTest {
     assertTrue(result is ClerkResult.Failure)
     assertTrue(events.none { it is AuthEvent.Error })
     assertNull(RestoreCredentialStore.read().deviceKeyUserId)
-    coVerify(exactly = 2) { userApi.createPasskey(any()) }
+    coVerify(exactly = 2) { userApi.createPasskey(any(), any()) }
   }
 
   @Test
@@ -463,7 +464,7 @@ class RestoreCredentialsTest {
     signedInAs("user_1", sessionId = "session_restored")
     RestoreCredentials.createIfMissing()
 
-    coVerify(exactly = 0) { userApi.createPasskey(any()) }
+    coVerify(exactly = 0) { userApi.createPasskey(any(), any()) }
     assertEquals("user_1", RestoreCredentialStore.read().deviceKeyUserId)
   }
 
@@ -482,7 +483,7 @@ class RestoreCredentialsTest {
     signedInAs("user_1", sessionId = "session_mfa")
     RestoreCredentials.createIfMissing()
 
-    coVerify(exactly = 0) { userApi.createPasskey(any()) }
+    coVerify(exactly = 0) { userApi.createPasskey(any(), any()) }
     assertEquals("user_1", RestoreCredentialStore.read().deviceKeyUserId)
   }
 
@@ -502,7 +503,7 @@ class RestoreCredentialsTest {
       signedInAs("user_2", sessionId = "session_2")
       RestoreCredentials.createIfMissing()
 
-      coVerify(exactly = 1) { userApi.createPasskey(any()) }
+      coVerify(exactly = 1) { userApi.createPasskey(any(), any()) }
     }
 
   @Test
@@ -585,7 +586,7 @@ class RestoreCredentialsTest {
   }
 
   private fun stubSuccessfulCreate() {
-    coEvery { userApi.createPasskey(any()) } returnsMany
+    coEvery { userApi.createPasskey(any(), any()) } returnsMany
       listOf(
         ClerkResult.success(preparedPasskey("passkey_1")),
         ClerkResult.success(preparedPasskey("passkey_2")),
