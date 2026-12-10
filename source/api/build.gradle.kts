@@ -101,7 +101,7 @@ mavenPublishing {
 
 dependencies {
   constraints {
-    implementation("javax.inject:javax.inject:1")
+    implementation(libs.javax.inject)
   }
 
   api(libs.kotlinx.serialization)

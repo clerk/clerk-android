@@ -90,7 +90,7 @@ dokka {
 
 dependencies {
   constraints {
-    implementation("javax.inject:javax.inject:1")
+    implementation(libs.javax.inject)
   }
 
   api(projects.clerk.source.api)
