@@ -89,6 +89,10 @@ dokka {
 }
 
 dependencies {
+  constraints {
+    implementation("javax.inject:javax.inject:1")
+  }
+
   api(projects.clerk.source.api)
   api(projects.source.telemetry)
 
