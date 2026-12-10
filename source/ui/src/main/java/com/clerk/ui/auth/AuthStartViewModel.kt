@@ -161,7 +161,7 @@ internal class AuthStartViewModel(private val ioDispatcher: CoroutineDispatcher 
   ) {
     cancelAutomaticSignIn()
     _state.value = AuthState.BiometricCredentialState.Loading
-    viewModelScope.launch(Dispatchers.IO) {
+    viewModelScope.launch(ioDispatcher) {
       Clerk.biometricCredentials
         .signIn(promptTitle = promptTitle, promptSubtitle = promptSubtitle)
         .onSuccess { signIn ->

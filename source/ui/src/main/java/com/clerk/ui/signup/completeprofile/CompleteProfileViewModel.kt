@@ -11,6 +11,7 @@ import com.clerk.api.signup.update
 import com.clerk.ui.auth.AuthenticationViewState
 import com.clerk.ui.auth.guardSignUp
 import com.clerk.ui.core.log.ClerkLog
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,7 +22,9 @@ internal const val FIRST_NAME_FIELD = "first_name"
 
 internal const val LAST_NAME_FIELD = "last_name"
 
-internal class CompleteProfileViewModel : ViewModel() {
+internal class CompleteProfileViewModel(
+  private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) : ViewModel() {
 
   private val _state = MutableStateFlow<AuthenticationViewState>(AuthenticationViewState.Idle)
   val state = _state.asStateFlow()
@@ -29,7 +32,7 @@ internal class CompleteProfileViewModel : ViewModel() {
   fun updateSignUp(firstName: String?, lastName: String?, legalAccepted: Boolean? = null) =
     guardSignUp(_state) { signUp ->
       _state.value = AuthenticationViewState.Loading
-      viewModelScope.launch(Dispatchers.IO) {
+      viewModelScope.launch(ioDispatcher) {
         signUp
           .update(signUp.completeProfileUpdateParams(firstName, lastName, legalAccepted))
           .onSuccess {

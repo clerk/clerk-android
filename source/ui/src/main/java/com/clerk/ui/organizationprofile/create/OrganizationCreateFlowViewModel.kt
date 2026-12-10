@@ -10,13 +10,16 @@ import com.clerk.api.organizations.Organization
 import com.clerk.api.organizations.updateLogo
 import com.clerk.api.session.Session
 import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal class OrganizationCreateFlowViewModel : ViewModel() {
+internal class OrganizationCreateFlowViewModel(
+  private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) : ViewModel() {
 
   private val _state = MutableStateFlow(OrganizationCreateFlowState())
   val state = _state.asStateFlow()
@@ -30,7 +33,7 @@ internal class OrganizationCreateFlowViewModel : ViewModel() {
     if (_state.value.isLoading) return
 
     _state.value = _state.value.copy(isLoading = true, errorMessage = null)
-    viewModelScope.launch(Dispatchers.IO) {
+    viewModelScope.launch(ioDispatcher) {
       Organization.create(name = name, slug = slug)
         .onSuccess { organization ->
           val organizationWithLogo = uploadLogoIfNeeded(organization, logoFile)

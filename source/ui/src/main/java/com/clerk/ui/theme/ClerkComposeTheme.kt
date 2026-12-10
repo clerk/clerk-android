@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clerk.api.Clerk
-import com.clerk.api.ui.ClerkColors
 import com.clerk.api.ui.ClerkDesign
 import com.clerk.api.ui.ClerkTheme
 import com.clerk.ui.theme.colors.ComputedColors
@@ -82,10 +81,8 @@ internal fun ClerkMaterialTheme(clerkTheme: ClerkTheme? = null, content: @Compos
     val materialColors = remember(colors, isDarkMode) { computeColorScheme(colors, isDarkMode) }
     val computedColors = remember(colors) { generateComputedColors(colors) }
 
-    val themeColors = remember(colors) { ClerkThemeColors(colors) }
-
     CompositionLocalProvider(
-      LocalComposeColors provides themeColors,
+      LocalComposeColors provides colors,
       LocalComputedColors provides computedColors,
       LocalClerkDesign provides design,
     ) {
@@ -116,129 +113,79 @@ internal object ClerkMaterialTheme {
     @Composable @ReadOnlyComposable get() = LocalComputedColors.current
 }
 
-/**
- * Non-nullable wrapper for ClerkColors within the theme context.
- *
- * This class provides safe, non-nullable access to all color properties by wrapping the underlying
- * ClerkColors instance. Since colors are guaranteed to be non-null within a ClerkMaterialTheme
- * context (they fall back to defaults), this wrapper eliminates the need for null checks and !!
- * operators in UI components.
- */
-internal class ClerkThemeColors internal constructor(private val colors: ClerkColors) {
-  val primary: Color
-    get() = colors.primary!!
+internal data class ClerkThemeColors(
+  val primary: Color,
+  val background: Color,
+  val input: Color,
+  val danger: Color,
+  val success: Color,
+  val warning: Color,
+  val foreground: Color,
+  val mutedForeground: Color,
+  val primaryForeground: Color,
+  val inputForeground: Color,
+  val neutral: Color,
+  val border: Color,
+  val ring: Color,
+  val muted: Color,
+  val secondaryButtonBackground: Color,
+  val secondaryButtonForeground: Color,
+  val shadow: Color,
+)
 
-  val background: Color
-    get() = colors.background!!
-
-  val input: Color
-    get() = colors.input!!
-
-  val danger: Color
-    get() = colors.danger!!
-
-  val success: Color
-    get() = colors.success!!
-
-  val warning: Color
-    get() = colors.warning!!
-
-  val foreground: Color
-    get() = colors.foreground!!
-
-  val mutedForeground: Color
-    get() = colors.mutedForeground!!
-
-  val primaryForeground: Color
-    get() = colors.primaryForeground!!
-
-  val inputForeground: Color
-    get() = colors.inputForeground!!
-
-  val neutral: Color
-    get() = colors.neutral!!
-
-  val border: Color
-    get() = colors.border!!
-
-  val ring: Color
-    get() = colors.ring!!
-
-  val muted: Color
-    get() = colors.muted!!
-
-  val secondaryButtonBackground: Color
-    get() = colors.secondaryButtonBackground!!
-
-  val secondaryButtonForeground: Color
-    get() = colors.secondaryButtonForeground!!
-
-  val shadow: Color
-    get() = colors.shadow!!
-}
-
-@Suppress("CyclomaticComplexMethod")
-private fun generateComputedColors(colors: ClerkColors): ComputedColors {
+private fun generateComputedColors(colors: ClerkThemeColors): ComputedColors {
 
   val computed =
     ComputedColors(
       primaryPressed =
-        colors.primary?.let { primary ->
-          if (primary.isDark) primary.lighten(PRIMARY_PRESSED_FACTOR)
-          else primary.darken(PRIMARY_PRESSED_FACTOR)
-        } ?: Color.Transparent,
-      border = colors.border?.copy(alpha = BORDER_ALPHA_SUBTLE) ?: Color.Transparent,
-      buttonBorder = colors.border?.copy(alpha = BUTTON_BORDER_ALPHA) ?: Color.Transparent,
-      inputBorder = colors.border?.copy(alpha = INPUT_BORDER_ALPHA) ?: Color.Transparent,
-      inputBorderFocused =
-        colors.ring?.copy(alpha = INPUT_BORDER_FOCUSED_ALPHA) ?: Color.Transparent,
-      dangerInputBorder =
-        colors.danger?.copy(alpha = DANGER_INPUT_BORDER_ALPHA) ?: Color.Transparent,
-      dangerInputBorderFocused =
-        colors.danger?.copy(alpha = DANGER_INPUT_BORDER_FOCUSED_ALPHA) ?: Color.Transparent,
-      backgroundTransparent =
-        colors.background?.copy(alpha = BACKGROUND_TRANSPARENT_ALPHA) ?: Color.Transparent,
-      backgroundSuccess =
-        colors.success?.copy(alpha = SUCCESS_BACKGROUND_ALPHA) ?: Color.Transparent,
-      borderSuccess = colors.success?.copy(alpha = SUCCESS_BORDER_ALPHA) ?: Color.Transparent,
-      backgroundDanger = colors.danger?.copy(alpha = DANGER_BACKGROUND_ALPHA) ?: Color.Transparent,
-      borderDanger = colors.danger?.copy(alpha = DANGER_BORDER_ALPHA) ?: Color.Transparent,
-      backgroundWarning =
-        colors.warning?.copy(alpha = WARNING_BACKGROUND_ALPHA) ?: Color.Transparent,
-      borderWarning = colors.warning?.copy(alpha = WARNING_BORDER_ALPHA) ?: Color.Transparent,
+        if (colors.primary.isDark) colors.primary.lighten(PRIMARY_PRESSED_FACTOR)
+        else colors.primary.darken(PRIMARY_PRESSED_FACTOR),
+      border = colors.border.copy(alpha = BORDER_ALPHA_SUBTLE),
+      buttonBorder = colors.border.copy(alpha = BUTTON_BORDER_ALPHA),
+      inputBorder = colors.border.copy(alpha = INPUT_BORDER_ALPHA),
+      inputBorderFocused = colors.ring.copy(alpha = INPUT_BORDER_FOCUSED_ALPHA),
+      dangerInputBorder = colors.danger.copy(alpha = DANGER_INPUT_BORDER_ALPHA),
+      dangerInputBorderFocused = colors.danger.copy(alpha = DANGER_INPUT_BORDER_FOCUSED_ALPHA),
+      backgroundTransparent = colors.background.copy(alpha = BACKGROUND_TRANSPARENT_ALPHA),
+      backgroundSuccess = colors.success.copy(alpha = SUCCESS_BACKGROUND_ALPHA),
+      borderSuccess = colors.success.copy(alpha = SUCCESS_BORDER_ALPHA),
+      backgroundDanger = colors.danger.copy(alpha = DANGER_BACKGROUND_ALPHA),
+      borderDanger = colors.danger.copy(alpha = DANGER_BORDER_ALPHA),
+      backgroundWarning = colors.warning.copy(alpha = WARNING_BACKGROUND_ALPHA),
+      borderWarning = colors.warning.copy(alpha = WARNING_BORDER_ALPHA),
     )
   return computed
 }
 
-private fun computeColorScheme(colors: ClerkColors, isDarkMode: Boolean): ColorScheme {
+private fun computeColorScheme(colors: ClerkThemeColors, isDarkMode: Boolean): ColorScheme {
 
   return if (isDarkMode) {
     darkColorScheme(
-      primary = colors.primary!!,
-      background = colors.background!!,
-      surface = colors.input!!,
-      error = colors.danger!!,
-      onPrimary = colors.primaryForeground!!,
-      onBackground = colors.foreground!!,
-      onSurface = colors.inputForeground!!,
-      outline = colors.border!!,
-      secondary = colors.muted!!,
-      tertiary = colors.neutral!!,
-      onSurfaceVariant = colors.mutedForeground!!,
+      primary = colors.primary,
+      background = colors.background,
+      surface = colors.input,
+      error = colors.danger,
+      onPrimary = colors.primaryForeground,
+      onBackground = colors.foreground,
+      onSurface = colors.inputForeground,
+      outline = colors.border,
+      secondary = colors.muted,
+      tertiary = colors.neutral,
+      onSurfaceVariant = colors.mutedForeground,
     )
   } else {
     lightColorScheme(
-      primary = colors.primary!!,
-      background = colors.background!!,
-      surface = colors.input!!,
-      error = colors.danger!!,
-      onPrimary = colors.primaryForeground!!,
-      onBackground = colors.foreground!!,
-      onSurface = colors.inputForeground!!,
-      outline = colors.border!!,
-      secondary = colors.muted!!,
-      tertiary = colors.neutral!!,
-      onSurfaceVariant = colors.mutedForeground!!,
+      primary = colors.primary,
+      background = colors.background,
+      surface = colors.input,
+      error = colors.danger,
+      onPrimary = colors.primaryForeground,
+      onBackground = colors.foreground,
+      onSurface = colors.inputForeground,
+      outline = colors.border,
+      secondary = colors.muted,
+      tertiary = colors.neutral,
+      onSurfaceVariant = colors.mutedForeground,
     )
   }
 }

@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,12 +67,14 @@ private fun UserProfileNewPasswordViewImpl(
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
 
+  val currentOnError by rememberUpdatedState(onError)
+  val currentOnPasswordChanged by rememberUpdatedState(onPasswordChanged)
   LaunchedEffect(state) {
     if (state is UserProfileChangePasswordViewModel.State.Success) {
-      onPasswordChanged()
+      currentOnPasswordChanged()
     }
     (state as? UserProfileChangePasswordViewModel.State.Error)?.let { error ->
-      onError(error.message)
+      currentOnError(error.message)
       viewModel.clearError(error.message)
     }
   }

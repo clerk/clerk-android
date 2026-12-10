@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,9 +59,10 @@ internal fun UserProfileDeleteAccountConfirmationView(
     }
   }
   if (state is UserProfileAccountViewModel.DeleteAccountState.Error) {
+    val currentOnError by rememberUpdatedState(onError)
     LaunchedEffect(state) {
       val errorMessage = (state as? UserProfileAccountViewModel.DeleteAccountState.Error)?.message
-      onError(errorMessage)
+      currentOnError(errorMessage)
       viewModel.resetState()
     }
   }

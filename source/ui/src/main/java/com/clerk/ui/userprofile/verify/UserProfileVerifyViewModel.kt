@@ -17,12 +17,15 @@ import com.clerk.api.user.attemptTotpVerification
 import com.clerk.ui.core.common.guardUser
 import com.clerk.ui.core.error.isIncorrectCode
 import com.clerk.ui.core.log.ClerkLog
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-internal class UserProfileVerifyViewModel : ViewModel() {
+internal class UserProfileVerifyViewModel(
+  private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) : ViewModel() {
 
   private val _state = MutableStateFlow<AuthState>(AuthState.Idle)
   val state = _state.asStateFlow()
@@ -33,7 +36,7 @@ internal class UserProfileVerifyViewModel : ViewModel() {
 
   fun preparePhoneNumber(phoneNumber: PhoneNumber) {
     _state.value = AuthState.Loading
-    viewModelScope.launch(Dispatchers.IO) {
+    viewModelScope.launch(ioDispatcher) {
       phoneNumber
         .prepareVerification()
         .onSuccess { _state.compareAndSet(AuthState.Loading, AuthState.Success) }
@@ -43,7 +46,7 @@ internal class UserProfileVerifyViewModel : ViewModel() {
 
   fun prepareEmailAddress(emailAddress: EmailAddress) {
     _state.value = AuthState.Loading
-    viewModelScope.launch(Dispatchers.IO) {
+    viewModelScope.launch(ioDispatcher) {
       emailAddress
         .prepareVerification(EmailAddress.PrepareVerificationParams.EmailCode())
         .onSuccess { _state.compareAndSet(AuthState.Loading, AuthState.Success) }
@@ -53,7 +56,7 @@ internal class UserProfileVerifyViewModel : ViewModel() {
 
   fun attemptEmailAddress(emailAddress: EmailAddress, code: String) {
     _verificationTextState.value = VerificationTextState.Verifying
-    viewModelScope.launch(Dispatchers.IO) {
+    viewModelScope.launch(ioDispatcher) {
       emailAddress
         .attemptVerification(code)
         .onSuccess { _verificationTextState.value = VerificationTextState.Verified() }
@@ -72,7 +75,7 @@ internal class UserProfileVerifyViewModel : ViewModel() {
 
   fun attemptPhoneNumber(phoneNumber: PhoneNumber, code: String) {
     _verificationTextState.value = VerificationTextState.Verifying
-    viewModelScope.launch(Dispatchers.IO) {
+    viewModelScope.launch(ioDispatcher) {
       phoneNumber
         .attemptVerification(code)
         .onSuccess { _verificationTextState.value = VerificationTextState.Verified() }
@@ -88,7 +91,7 @@ internal class UserProfileVerifyViewModel : ViewModel() {
         _verificationTextState.value = VerificationTextState.Default
       }
     ) { user ->
-      viewModelScope.launch(Dispatchers.IO) {
+      viewModelScope.launch(ioDispatcher) {
         user
           .attemptTotpVerification(code)
           .onSuccess {

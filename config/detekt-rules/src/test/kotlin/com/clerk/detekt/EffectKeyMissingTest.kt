@@ -73,6 +73,7 @@ class EffectKeyMissingTest {
           val currentOnDone by rememberUpdatedState(onDone)
           LaunchedEffect(userId) { load(userId); currentOnDone() }
           val state = produceState(initialValue = null, key1 = userId) { value = load(userId) }
+          LaunchedEffect(userId) { finish(onDone = currentOnDone) }
         }
 
         @Composable

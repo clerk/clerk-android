@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -31,10 +32,11 @@ internal fun OrganizationProfileUpdateProfileView(
   val state by viewModel.state.collectAsState()
   val errorMessage = (state as? OrganizationProfileUpdateViewModel.State.Error)?.message
 
+  val currentOnBackPressed by rememberUpdatedState(onBackPressed)
   LaunchedEffect(state) {
     if (state is OrganizationProfileUpdateViewModel.State.Success) {
       viewModel.reset()
-      onBackPressed()
+      currentOnBackPressed()
     }
   }
 

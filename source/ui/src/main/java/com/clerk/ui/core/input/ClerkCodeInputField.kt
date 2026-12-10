@@ -214,8 +214,7 @@ private fun SupportingText(verificationState: VerificationState) {
   when (verificationState) {
     is VerificationState.Error -> {
       IconTextRow(
-        leadingIconResId = R.drawable.ic_warning,
-        leadingIconTint = ClerkMaterialTheme.colors.danger,
+        leadingIcon = LeadingIcon(R.drawable.ic_warning, ClerkMaterialTheme.colors.danger),
         text = stringResource(R.string.incorrect_verification_code),
         textColor = ClerkMaterialTheme.colors.danger,
       )
@@ -223,8 +222,7 @@ private fun SupportingText(verificationState: VerificationState) {
 
     is VerificationState.Success -> {
       IconTextRow(
-        leadingIconResId = R.drawable.ic_check_circle,
-        leadingIconTint = ClerkMaterialTheme.colors.success,
+        leadingIcon = LeadingIcon(R.drawable.ic_check_circle, ClerkMaterialTheme.colors.success),
         text = stringResource(R.string.success),
       )
     }
@@ -282,12 +280,13 @@ private fun rememberSelectionColors(): TextSelectionColors {
   )
 }
 
+private data class LeadingIcon(@DrawableRes val resId: Int, val tint: Color)
+
 @Composable
 private fun IconTextRow(
   text: String,
   modifier: Modifier = Modifier,
-  leadingIconTint: Color? = null,
-  @DrawableRes leadingIconResId: Int? = null,
+  leadingIcon: LeadingIcon? = null,
   textColor: Color = ClerkMaterialTheme.colors.mutedForeground,
 ) {
   Row(
@@ -295,8 +294,8 @@ private fun IconTextRow(
     horizontalArrangement = Arrangement.spacedBy(dp4, Alignment.CenterHorizontally),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    leadingIconResId?.let {
-      Icon(painter = painterResource(it), contentDescription = null, tint = leadingIconTint!!)
+    leadingIcon?.let {
+      Icon(painter = painterResource(it.resId), contentDescription = null, tint = it.tint)
     }
     Text(text = text, color = textColor, style = ClerkMaterialTheme.typography.bodyMedium)
   }
