@@ -4,6 +4,10 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
+      checkout_ref:
+        description: Commit or ref to check out. Defaults to the triggering commit.
+        required: false
+        type: string
       runner:
         description: The runner label for the job. The release passes a Blacksmith label; every other run uses GitHub's runner.
         required: false
@@ -46,6 +50,7 @@ jobs:
 
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.checkout_ref || github.sha }}
           persist-credentials: false
 
       - name: Set up JDK 21
