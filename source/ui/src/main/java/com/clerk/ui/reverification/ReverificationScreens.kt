@@ -192,13 +192,9 @@ internal fun ReverificationPasswordScreen(
 
 @Composable
 private fun resetButtonText(savesNewPasswordWith: Factor?): String {
-  val identifier = savesNewPasswordWith?.safeIdentifier.orEmpty()
-  return when (savesNewPasswordWith?.strategyType) {
-    null -> stringResource(R.string.reset_password)
-    Strategy.ResetPasswordPhoneCode ->
-      stringResource(R.string.send_sms_code_to_phone, identifier.formattedAsPhoneNumberIfPossible)
-    else -> stringResource(R.string.email_code_to_email, identifier)
-  }
+  val context = LocalContext.current
+  return savesNewPasswordWith?.let { ReverificationTextIconHelper.actionText(it, context) }
+    ?: stringResource(R.string.reset_password)
 }
 
 @Composable
@@ -211,21 +207,10 @@ internal fun ReverificationCodeScreen(
   onUseAnotherMethod: (() -> Unit)?,
   savesNewPassword: Boolean = false,
 ) {
-  val sentToPhone = factor.strategyType == Strategy.ResetPasswordPhoneCode
   ReverificationScaffold(
     chrome = chrome,
-    title =
-      when {
-        !savesNewPassword -> stringResource(R.string.reverification_title)
-        sentToPhone -> stringResource(R.string.check_your_phone)
-        else -> stringResource(R.string.check_your_email)
-      },
-    subtitle =
-      when {
-        !savesNewPassword -> codeSubtitle(factor)
-        sentToPhone -> stringResource(R.string.reverification_phone_code_save_new_password)
-        else -> stringResource(R.string.reverification_email_code_save_new_password)
-      },
+    title = codeTitle(factor, savesNewPassword),
+    subtitle = codeSubtitle(factor, savesNewPassword),
     identifier = factor.safeIdentifier?.formattedAsPhoneNumberIfPossible,
   ) {
     ClerkCodeInputField(
@@ -240,12 +225,29 @@ internal fun ReverificationCodeScreen(
 }
 
 @Composable
-private fun codeSubtitle(factor: Factor): String =
+private fun codeTitle(factor: Factor, savesNewPassword: Boolean): String =
+  when {
+    !savesNewPassword -> stringResource(R.string.reverification_title)
+    factor.strategyType == Strategy.ResetPasswordPhoneCode ->
+      stringResource(R.string.check_your_phone)
+    else -> stringResource(R.string.check_your_email)
+  }
+
+@Composable
+private fun codeSubtitle(factor: Factor, savesNewPassword: Boolean): String =
   when (factor.strategyType) {
     Strategy.EmailCode,
-    Strategy.ResetPasswordEmailCode -> stringResource(R.string.reverification_email_code_subtitle)
+    Strategy.ResetPasswordEmailCode ->
+      stringResource(
+        if (savesNewPassword) R.string.reverification_email_code_save_new_password
+        else R.string.reverification_email_code_subtitle
+      )
     Strategy.PhoneCode,
-    Strategy.ResetPasswordPhoneCode -> stringResource(R.string.reverification_phone_code_subtitle)
+    Strategy.ResetPasswordPhoneCode ->
+      stringResource(
+        if (savesNewPassword) R.string.reverification_phone_code_save_new_password
+        else R.string.reverification_phone_code_subtitle
+      )
     else -> stringResource(R.string.reverification_totp_subtitle)
   }
 
@@ -360,6 +362,10 @@ private object ReverificationTextIconHelper : TextIconHelper() {
       Strategy.Password -> context.getString(R.string.use_your_password)
       Strategy.Passkey -> context.getString(R.string.use_your_passkey)
       Strategy.TrustedDevice -> context.getString(R.string.continue_with_biometrics)
+      Strategy.ResetPasswordEmailCode ->
+        super.actionText(factor.copy(strategy = Strategy.EmailCode.value), context)
+      Strategy.ResetPasswordPhoneCode ->
+        super.actionText(factor.copy(strategy = Strategy.PhoneCode.value), context)
       else -> super.actionText(factor, context)
     }
 
