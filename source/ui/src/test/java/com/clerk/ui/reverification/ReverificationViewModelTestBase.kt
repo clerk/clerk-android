@@ -48,6 +48,8 @@ abstract class ReverificationViewModelTestBase {
   internal val resetEmail =
     Factor(strategy = Strategy.ResetPasswordEmailCode.value, emailAddressId = "idn_email")
   internal val totp = Factor(strategy = Strategy.Totp.value)
+  internal val formPasswordReset =
+    ReverificationResult.PasswordReset("Form-Password-1!", signOutOfOtherSessions = true)
   internal var prefersPassword = false
   internal var biometricCredential = false
   internal val screenStores = mutableMapOf<Pair<ReverificationViewModel, Int>, ViewModelStore>()
@@ -105,13 +107,13 @@ abstract class ReverificationViewModelTestBase {
 
   internal fun startedViewModel(
     start: SessionVerification = verification(SessionVerification.Status.NEEDS_FIRST_FACTOR),
-    signOutOfOtherSessions: Boolean = false,
+    callerPasswordReset: ReverificationResult.PasswordReset? = null,
   ): ReverificationViewModel {
     coEvery { session.startVerification(any()) } returns ClerkResult.success(start)
     return ReverificationViewModel(
       level = SessionVerification.Level.SECOND_FACTOR,
       sessionId = "sess_1",
-      signOutOfOtherSessions = signOutOfOtherSessions,
+      callerPasswordReset = callerPasswordReset,
       currentSession = { session },
       prefersPassword = { prefersPassword },
       hasLocalBiometricCredential = { biometricCredential },

@@ -11,6 +11,7 @@ import com.clerk.api.user.User
 import com.clerk.api.user.reload
 import com.clerk.api.user.updatePassword
 import com.clerk.ui.core.common.guardUser
+import com.clerk.ui.reverification.ReverificationResult
 import com.clerk.ui.reverification.Reverifier
 import com.clerk.ui.reverification.isReverificationCancelled
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +39,9 @@ internal class UserProfileChangePasswordViewModel : ViewModel() {
             signOutOfOtherSessions = signOutOfOtherSessions,
           )
         Reverifier.shared
-          .signingOutOfOtherSessionsOnReset(signOutOfOtherSessions)
+          .resettingPassword(
+            to = ReverificationResult.PasswordReset(newPassword, signOutOfOtherSessions)
+          )
           .run { reverification ->
             if (reverification?.passwordReset != null) reloadAfterReset(user)
             else user.updatePassword(params)

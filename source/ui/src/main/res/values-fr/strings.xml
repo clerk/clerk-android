@@ -314,11 +314,15 @@
     <string name="reverification_password_subtitle">Entrez votre mot de passe actuel pour continuer</string>
     <string name="reverification_email_code_subtitle">Entrez le code envoyé à votre adresse e-mail pour continuer</string>
     <string name="reverification_phone_code_subtitle">Entrez le code envoyé à votre téléphone pour continuer</string>
+    <string name="reverification_email_code_save_new_password">Entrez le code envoyé à votre adresse e-mail pour enregistrer votre nouveau mot de passe</string>
+    <string name="reverification_phone_code_save_new_password">Entrez le code envoyé à votre téléphone pour enregistrer votre nouveau mot de passe</string>
     <string name="reverification_totp_subtitle">Entrez le code généré par votre application d\'authentification pour continuer</string>
     <string name="reverification_alternative_methods_subtitle">Vous rencontrez des problèmes ? Vous pouvez utiliser l\'une de ces méthodes pour vérifier votre identité.</string>
     <string name="reverification_get_help_subtitle">Si vous ne parvenez pas à vérifier votre identité avec l\'une de vos méthodes, envoyez-nous un e-mail et nous travaillerons avec vous pour rétablir l\'accès dès que possible.</string>
     <string name="use_your_password">Utiliser votre mot de passe</string>
     <string name="reverification_password_pwned">Votre mot de passe a été trouvé dans une fuite de données. Définissez un nouveau mot de passe pour continuer.</string>
     <string name="reverification_password_compromised">Votre mot de passe ne peut plus être utilisé. Définissez un nouveau mot de passe pour continuer.</string>
+    <string name="reverification_password_pwned_save_new_password">Votre mot de passe actuel a été trouvé dans une fuite de données. Confirmez qu\'il s\'agit bien de vous pour enregistrer votre nouveau mot de passe.</string>
+    <string name="reverification_password_compromised_save_new_password">Votre mot de passe actuel ne peut plus être utilisé. Confirmez qu\'il s\'agit bien de vous pour enregistrer votre nouveau mot de passe.</string>
     <string name="reverification_biometric_subtitle">Utilisez la biométrie pour continuer</string>
 </resources>

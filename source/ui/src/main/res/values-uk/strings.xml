@@ -314,11 +314,15 @@
     <string name="reverification_password_subtitle">Введіть поточний пароль, щоб продовжити</string>
     <string name="reverification_email_code_subtitle">Введіть код, надісланий на вашу електронну пошту, щоб продовжити</string>
     <string name="reverification_phone_code_subtitle">Введіть код, надісланий на ваш телефон, щоб продовжити</string>
+    <string name="reverification_email_code_save_new_password">Введіть код, надісланий на вашу електронну пошту, щоб зберегти новий пароль</string>
+    <string name="reverification_phone_code_save_new_password">Введіть код, надісланий на ваш телефон, щоб зберегти новий пароль</string>
     <string name="reverification_totp_subtitle">Введіть код, згенерований вашим застосунком автентифікації, щоб продовжити</string>
     <string name="reverification_alternative_methods_subtitle">Виникли проблеми? Ви можете підтвердити свою особу будь-яким із цих методів.</string>
     <string name="reverification_get_help_subtitle">Якщо ви не можете підтвердити свою особу жодним зі своїх методів, напишіть нам, і ми попрацюємо з вами, щоб відновити доступ якнайшвидше.</string>
     <string name="use_your_password">Використати пароль</string>
     <string name="reverification_password_pwned">Ваш пароль виявлено у витоку даних. Установіть новий пароль, щоб продовжити.</string>
     <string name="reverification_password_compromised">Ваш пароль більше не можна використовувати. Установіть новий пароль, щоб продовжити.</string>
+    <string name="reverification_password_pwned_save_new_password">Ваш поточний пароль виявлено у витоку даних. Підтвердьте свою особу, щоб зберегти новий пароль.</string>
+    <string name="reverification_password_compromised_save_new_password">Ваш поточний пароль більше не можна використовувати. Підтвердьте свою особу, щоб зберегти новий пароль.</string>
     <string name="reverification_biometric_subtitle">Використайте біометрію, щоб продовжити</string>
 </resources>

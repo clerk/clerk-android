@@ -130,7 +130,17 @@ internal fun ReverificationPasswordScreen(
   onSubmit: () -> Unit,
   onResetPassword: (() -> Unit)?,
   onUseAnotherMethod: (() -> Unit)?,
+  savesNewPasswordWith: Factor? = null,
 ) {
+  val savingNewPasswordReason = state.passwordResetReason.takeIf { savesNewPasswordWith != null }
+  val fieldError =
+    when (savingNewPasswordReason) {
+      PasswordResetReason.PWNED ->
+        stringResource(R.string.reverification_password_pwned_save_new_password)
+      PasswordResetReason.COMPROMISED ->
+        stringResource(R.string.reverification_password_compromised_save_new_password)
+      null -> state.fieldError
+    }
   ReverificationScaffold(
     chrome = chrome,
     title = stringResource(R.string.reverification_title),
@@ -141,8 +151,8 @@ internal fun ReverificationPasswordScreen(
       value = password,
       onValueChange = onPasswordChange,
       label = stringResource(R.string.enter_your_password),
-      isError = state.fieldError != null,
-      supportingText = state.fieldError,
+      isError = fieldError != null,
+      supportingText = fieldError,
       visualTransformation = PasswordVisualTransformation(),
       inputContentType = ContentType.Password,
       keyboardOptions =
@@ -166,7 +176,7 @@ internal fun ReverificationPasswordScreen(
       ContinueButton(
         onClick = onResetPassword,
         isLoading = false,
-        text = stringResource(R.string.reset_password),
+        text = resetButtonText(savesNewPasswordWith),
         testTag = ClerkTestTags.Reverification.resetPasswordButton,
       )
     } else {
@@ -181,6 +191,17 @@ internal fun ReverificationPasswordScreen(
 }
 
 @Composable
+private fun resetButtonText(savesNewPasswordWith: Factor?): String {
+  val identifier = savesNewPasswordWith?.safeIdentifier.orEmpty()
+  return when (savesNewPasswordWith?.strategyType) {
+    null -> stringResource(R.string.reset_password)
+    Strategy.ResetPasswordPhoneCode ->
+      stringResource(R.string.send_sms_code_to_phone, identifier.formattedAsPhoneNumberIfPossible)
+    else -> stringResource(R.string.email_code_to_email, identifier)
+  }
+}
+
+@Composable
 internal fun ReverificationCodeScreen(
   chrome: ReverificationChrome,
   factor: Factor,
@@ -188,11 +209,23 @@ internal fun ReverificationCodeScreen(
   onCodeChange: (String) -> Unit,
   onResend: () -> Unit,
   onUseAnotherMethod: (() -> Unit)?,
+  savesNewPassword: Boolean = false,
 ) {
+  val sentToPhone = factor.strategyType == Strategy.ResetPasswordPhoneCode
   ReverificationScaffold(
     chrome = chrome,
-    title = stringResource(R.string.reverification_title),
-    subtitle = codeSubtitle(factor),
+    title =
+      when {
+        !savesNewPassword -> stringResource(R.string.reverification_title)
+        sentToPhone -> stringResource(R.string.check_your_phone)
+        else -> stringResource(R.string.check_your_email)
+      },
+    subtitle =
+      when {
+        !savesNewPassword -> codeSubtitle(factor)
+        sentToPhone -> stringResource(R.string.reverification_phone_code_save_new_password)
+        else -> stringResource(R.string.reverification_email_code_save_new_password)
+      },
     identifier = factor.safeIdentifier?.formattedAsPhoneNumberIfPossible,
   ) {
     ClerkCodeInputField(
@@ -349,6 +382,7 @@ internal fun ReverificationNewPasswordScreen(
   onConfirmNewPasswordChange: (String) -> Unit,
   onSignOutOfOtherSessionsChange: (Boolean) -> Unit,
   onContinue: () -> Unit,
+  showsSignOutOfOtherSessions: Boolean = true,
 ) {
   val confirmFocusRequester = remember { FocusRequester() }
   val passwordsMatch = confirmNewPassword.isEmpty() || newPassword == confirmNewPassword
@@ -404,8 +438,10 @@ internal fun ReverificationNewPasswordScreen(
       keyboardActions = KeyboardActions(onDone = { if (canContinue) onContinue() }),
     )
     Spacers.Vertical.Spacer24()
-    SignOutOfOtherDevicesRow(signOutOfOtherSessions, onSignOutOfOtherSessionsChange)
-    Spacers.Vertical.Spacer24()
+    if (showsSignOutOfOtherSessions) {
+      SignOutOfOtherDevicesRow(signOutOfOtherSessions, onSignOutOfOtherSessionsChange)
+      Spacers.Vertical.Spacer24()
+    }
     ContinueButton(onClick = onContinue, isLoading = false, isEnabled = canContinue)
   }
 }
