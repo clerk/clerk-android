@@ -380,6 +380,13 @@ private object ReverificationTextIconHelper : TextIconHelper() {
 }
 
 @Composable
+private fun resetReasonText(reason: PasswordResetReason): String =
+  when (reason) {
+    PasswordResetReason.PWNED -> stringResource(R.string.reverification_password_pwned)
+    PasswordResetReason.COMPROMISED -> stringResource(R.string.reverification_password_compromised)
+  }
+
+@Composable
 internal fun ReverificationNewPasswordScreen(
   chrome: ReverificationChrome,
   reason: PasswordResetReason,
@@ -398,12 +405,7 @@ internal fun ReverificationNewPasswordScreen(
   val canContinue = newPassword.isNotBlank() && newPassword == confirmNewPassword
   ReverificationScaffold(chrome = chrome, title = stringResource(R.string.set_new_password)) {
     Text(
-      text =
-        when (reason) {
-          PasswordResetReason.PWNED -> stringResource(R.string.reverification_password_pwned)
-          PasswordResetReason.COMPROMISED ->
-            stringResource(R.string.reverification_password_compromised)
-        },
+      text = resetReasonText(reason),
       style = ClerkMaterialTheme.typography.bodyMedium,
       color = ClerkMaterialTheme.colors.warning,
       textAlign = TextAlign.Center,
