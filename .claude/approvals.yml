@@ -1,0 +1,49 @@
+version: 1
+mode: observe
+rules:
+  - purpose: "A change takes a Team Mobile member other than the author. When Claude's review passes, a Team Mobile author is enough and Claude approves."
+    paths: ["**"]
+    verdict: { claude: comments, seats: [{ count: 1, from: [clerk/team-mobile, "!pr/authors"] }] }  # holds on a fail, and when the review has no result
+    # Once enforced, nobody can clear a Code Review finding by resolving its thread until a rule says who may. To allow that, delete the first "# " on each of the next two lines:
+    # findings:
+    #   resolution: humans  # every person with write access, so an author can clear their own finding and go green alone. [humans, "!pr/authors"] leaves authors out
+    override:
+      - { if: "ALL pr/authors = bot:renovate AND claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
+      - { if: "claude/code_review = pass", verdict: { claude: approves, seats: [{ count: 1, from: clerk/team-mobile }] } }
+  - purpose: "A change to .github/protected-paths or the review rules always takes a Team Mobile member other than the author."
+    paths:
+      - "**/.claude/**"
+      - "**/REVIEW.md"
+      - "**/.gitattributes"
+      - "**/.gitmodules"
+      - ".github/workflows/**"
+      - ".github/protected-paths"
+      - ".github/renovate-paths"
+      - ".github/scripts/**"
+      - ".coderabbit.yaml"
+      - "AGENTS.md"
+      - "gradle.properties"
+      - "source/api/consumer-rules.pro"
+      - "source/ui/consumer-rules.pro"
+      - "source/telemetry/consumer-rules.pro"
+      - "config/bin/tool-checksums.sha256"
+      - "source/api/src/main/kotlin/com/clerk/api/storage/**"
+      - "source/api/src/main/kotlin/com/clerk/api/session/**"
+      - "source/api/src/main/kotlin/com/clerk/api/sharedsession/**"
+      - "source/api/src/main/kotlin/com/clerk/api/state/ClientStateStore.kt"
+      - "source/api/src/main/kotlin/com/clerk/api/configuration/CachedClerkState.kt"
+      - "source/api/src/main/kotlin/com/clerk/api/hostedauth/**"
+      - "source/api/src/main/kotlin/com/clerk/api/sso/**"
+      - "source/api/src/main/kotlin/com/clerk/api/passkeys/**"
+      - "source/api/src/main/kotlin/com/clerk/api/network/middleware/**"
+    nested: inherit  # once enforced, also holds under a directory's policy file
+    verdict: { claude: comments, seats: [{ count: 1, from: [clerk/team-mobile, "!pr/authors"] }] }
+  - purpose: "The module build files take a Team Mobile member other than the author, except a Renovate change whose review passes, as .github/renovate-paths allows."
+    paths:
+      - "source/api/build.gradle.kts"
+      - "source/ui/build.gradle.kts"
+      - "source/telemetry/build.gradle.kts"
+    nested: inherit
+    verdict: { claude: comments, seats: [{ count: 1, from: [clerk/team-mobile, "!pr/authors"] }] }
+    override:
+      - { if: "ALL pr/authors = bot:renovate AND claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
