@@ -197,9 +197,11 @@ internal interface UserApi {
     @Query(ApiParams.CLERK_SESSION_ID) sessionId: String? = Clerk.session?.id,
   ): ClerkResult<PhoneNumber, ClerkErrorResponse>
 
+  @FormUrlEncoded
   @POST(ApiPaths.User.Passkey.BASE)
   suspend fun createPasskey(
-    @Query(ApiParams.CLERK_SESSION_ID) sessionId: String? = Clerk.session?.id
+    @Field("restore_key") restoreKey: Boolean? = null,
+    @Query(ApiParams.CLERK_SESSION_ID) sessionId: String? = Clerk.session?.id,
   ): ClerkResult<Passkey, ClerkErrorResponse>
 
   @GET(ApiPaths.User.Passkey.WITH_ID)
