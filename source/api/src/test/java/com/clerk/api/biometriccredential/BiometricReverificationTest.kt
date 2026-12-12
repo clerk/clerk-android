@@ -30,6 +30,7 @@ import io.mockk.unmockkAll
 import io.mockk.verify
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -165,6 +166,16 @@ class BiometricReverificationTest {
     SessionTokenFetcher.shared.reset()
     SessionTokensCache.clear()
     unmockkAll()
+  }
+
+  @Test
+  fun onlyACurrentSetCredentialCanReverifyLocally() {
+    every { Clerk.user } returns mockk { every { id } returns credential.userId }
+    assertTrue(BiometricCredentials.currentUserCanReverifyLocally())
+
+    every { store.all() } returns
+      listOf(credential.copy(policy = BiometricCredentialPolicy.BIOMETRY_ANY))
+    assertFalse(BiometricCredentials.currentUserCanReverifyLocally())
   }
 
   @Test
