@@ -405,6 +405,7 @@ subprojects {
         languageVersion.set(buildJdk)
       }
     )
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 4)
   }
 
   plugins.withId("com.android.library") {
