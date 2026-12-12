@@ -9,6 +9,7 @@ import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.network.serialization.toFormFields
 import com.clerk.api.signin.SignIn
 import com.clerk.api.signup.SignUp
+import com.clerk.api.signup.toUnsafeMetadataJsonString
 import com.clerk.api.sso.OAuthResult
 import com.clerk.api.sso.SSOService
 
@@ -60,6 +61,7 @@ internal suspend fun Auth.postSignIn(
 internal suspend fun Auth.authenticateSignInWithRedirect(
   params: SignIn.AuthenticateWithRedirectParams,
   transferable: Boolean,
+  unsafeMetadata: Map<String, Any>? = null,
 ): ClerkResult<OAuthResult, ClerkErrorResponse> = reportingFailures {
   SSOService.authenticateWithRedirect(
     strategy =
@@ -74,6 +76,7 @@ internal suspend fun Auth.authenticateSignInWithRedirect(
     transferable = transferable,
     enterpriseConnectionId =
       (params as? SignIn.AuthenticateWithRedirectParams.EnterpriseSSO)?.enterpriseConnectionId,
+    unsafeMetadata = unsafeMetadata,
   )
 }
 
@@ -87,11 +90,23 @@ internal suspend fun Auth.createSignUp(
       is SignUp.CreateParams.Transfer -> mapOf(AuthStrategy.Transfer.value to "true")
       is SignUp.CreateParams.Ticket ->
         mapOf("strategy" to AuthStrategy.Ticket.value, "ticket" to params.ticket)
-      is SignUp.CreateParams.GoogleOneTap ->
-        mapOf("strategy" to AuthStrategy.GoogleOneTap.value, "token" to params.token)
+      is SignUp.CreateParams.GoogleOneTap -> googleOneTapSignUpFields(params.token, null)
       is SignUp.CreateParams.Standard -> params.toFormFields()
     }
   return postSignUp(fields)
+}
+
+/** Creates the sign-up a Google One Tap sign-in transfers into, with [unsafeMetadata] if given. */
+internal suspend fun Auth.createGoogleOneTapSignUp(
+  token: String,
+  unsafeMetadata: Map<String, Any>?,
+): ClerkResult<SignUp, ClerkErrorResponse> =
+  postSignUp(googleOneTapSignUpFields(token, unsafeMetadata))
+
+private fun googleOneTapSignUpFields(token: String, unsafeMetadata: Map<String, Any>?) = buildMap {
+  put("strategy", AuthStrategy.GoogleOneTap.value)
+  put("token", token)
+  unsafeMetadata?.let { put("unsafe_metadata", toUnsafeMetadataJsonString(it)) }
 }
 
 /**
