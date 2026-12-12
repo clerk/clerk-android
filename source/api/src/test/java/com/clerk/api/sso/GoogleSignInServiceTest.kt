@@ -8,8 +8,10 @@ import androidx.credentials.exceptions.GetCredentialUnknownException
 import androidx.credentials.exceptions.NoCredentialException
 import com.clerk.api.Clerk
 import com.clerk.api.auth.Auth
+import com.clerk.api.auth.createGoogleOneTapSignUp
 import com.clerk.api.auth.createSignIn
 import com.clerk.api.auth.createSignUp
+import com.clerk.api.auth.postSignUp
 import com.clerk.api.credentials.CredentialFlowException
 import com.clerk.api.network.ClerkApi
 import com.clerk.api.network.model.environment.DisplayConfig
@@ -133,8 +135,7 @@ class GoogleSignInServiceTest {
 
     coEvery { ClerkApi.signIn.authenticateWithGoogle(token = idToken) } returns
       ClerkResult.apiFailure(errorResponse)
-    coEvery { auth.createSignUp(any<SignUp.CreateParams.GoogleOneTap>()) } returns
-      ClerkResult.success(mockSignUp)
+    coEvery { auth.createGoogleOneTapSignUp(any(), any()) } returns ClerkResult.success(mockSignUp)
 
     val result = googleSignInService.signInWithGoogle()
 
@@ -173,7 +174,7 @@ class GoogleSignInServiceTest {
 
       coEvery { ClerkApi.signIn.authenticateWithGoogle(token = idToken) } returns
         ClerkResult.apiFailure(errorResponse)
-      coEvery { auth.createSignUp(any<SignUp.CreateParams.GoogleOneTap>()) } returns
+      coEvery { auth.createGoogleOneTapSignUp(any(), any()) } returns
         ClerkResult.success(transferableSignUp)
       coEvery { auth.createSignIn(any<SignIn.CreateParams.Strategy.Transfer>()) } returns
         ClerkResult.success(mockSignIn)
@@ -212,14 +213,15 @@ class GoogleSignInServiceTest {
 
     coEvery { ClerkApi.signIn.authenticateWithGoogle(token = idToken) } returns
       ClerkResult.apiFailure(errorResponse)
-    coEvery { auth.createSignUp(any()) } returns ClerkResult.apiFailure(errorResponse)
+    coEvery { auth.createGoogleOneTapSignUp(any(), any()) } returns
+      ClerkResult.apiFailure(errorResponse)
 
     val result = googleSignInService.signInWithGoogle()
 
     assertTrue(result is ClerkResult.Failure)
     val failure = result as ClerkResult.Failure
     assertEquals(errorResponse, failure.error)
-    coVerify(exactly = 0) { auth.createSignUp(any()) }
+    coVerify(exactly = 0) { auth.createGoogleOneTapSignUp(any(), any()) }
   }
 
   @Test
@@ -240,14 +242,15 @@ class GoogleSignInServiceTest {
       every { mockGoogleCredentialManager.getIdTokenFromCredential(mockBundle) } returns idToken
       coEvery { ClerkApi.signIn.authenticateWithGoogle(token = idToken) } returns
         ClerkResult.apiFailure(errorResponse)
-      coEvery { auth.createSignUp(any()) } returns ClerkResult.apiFailure(errorResponse)
+      coEvery { auth.createGoogleOneTapSignUp(any(), any()) } returns
+        ClerkResult.apiFailure(errorResponse)
 
       val result = googleSignInService.signInWithGoogle(transferable = false)
 
       val failure = result as ClerkResult.Failure
       assertEquals(ClerkResult.Failure.ErrorType.API, failure.errorType)
       assertEquals(errorResponse, failure.error)
-      coVerify(exactly = 0) { auth.createSignUp(any()) }
+      coVerify(exactly = 0) { auth.createGoogleOneTapSignUp(any(), any()) }
     }
 
   @Test
@@ -292,7 +295,7 @@ class GoogleSignInServiceTest {
       val failure = result as ClerkResult.Failure
       assertEquals(ClerkResult.Failure.ErrorType.UNKNOWN, failure.errorType)
       assertSame(exception, failure.throwable)
-      coVerify(exactly = 0) { auth.createSignUp(any<SignUp.CreateParams.GoogleOneTap>()) }
+      coVerify(exactly = 0) { auth.createGoogleOneTapSignUp(any(), any()) }
     }
 
   @Test
@@ -306,7 +309,7 @@ class GoogleSignInServiceTest {
       val failure = result as ClerkResult.Failure
       assertEquals(ClerkResult.Failure.ErrorType.UNKNOWN, failure.errorType)
       assertSame(exception, failure.throwable)
-      coVerify(exactly = 0) { auth.createSignUp(any<SignUp.CreateParams.GoogleOneTap>()) }
+      coVerify(exactly = 0) { auth.createSignUp(any()) }
     }
 
   private fun stubUnparsableCredential(): GoogleIdTokenParsingException {
@@ -346,33 +349,37 @@ class GoogleSignInServiceTest {
   }
 
   @Test
-  fun `signInWithGoogle verifies correct SignUp CreateParams are used`() = runTest {
+  fun `signInWithGoogle sends the token and unsafe_metadata on the transfer sign-up`() = runTest {
     val idToken = "test_id_token"
-    val error =
-      Error(
-        code = "external_account_not_found",
-        message = "Account not found",
-        longMessage = "External account not found for this user",
+    val errorResponse =
+      ClerkErrorResponse(
+        errors = listOf(Error(code = "external_account_not_found", message = "Account not found"))
       )
-    val errorResponse = ClerkErrorResponse(errors = listOf(error), clerkTraceId = "test_trace_id")
-    val createParamsSlot = slot<SignUp.CreateParams.GoogleOneTap>()
-
-    every { mockGetCredentialResponse.credential } returns mockCustomCredential
-    every { mockCustomCredential.type } returns
-      GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-    every { mockCustomCredential.data } returns mockBundle
-
-    coEvery { mockGoogleCredentialManager.getSignInWithGoogleCredential() } returns
-      mockGetCredentialResponse
-    every { mockGoogleCredentialManager.getIdTokenFromCredential(mockBundle) } returns idToken
-
+    val fields = slot<Map<String, String>>()
+    stubGoogleCredential(idToken)
     coEvery { ClerkApi.signIn.authenticateWithGoogle(token = idToken) } returns
       ClerkResult.apiFailure(errorResponse)
-    coEvery { auth.createSignUp(capture(createParamsSlot)) } returns ClerkResult.success(mockSignUp)
+    coEvery { auth.postSignUp(capture(fields)) } returns ClerkResult.success(mockSignUp)
 
-    googleSignInService.signInWithGoogle()
+    val result = googleSignInService.signInWithGoogle(unsafeMetadata = mapOf("plan" to "pro"))
 
-    assertEquals(idToken, createParamsSlot.captured.token)
+    assertSame(mockSignUp, (result as ClerkResult.Success).value.signUp)
+    assertEquals("google_one_tap", fields.captured["strategy"])
+    assertEquals(idToken, fields.captured["token"])
+    assertEquals("""{"plan":"pro"}""", fields.captured["unsafe_metadata"])
+  }
+
+  @Test
+  fun `signInWithGoogle to an existing account does not create a sign-up`() = runTest {
+    val idToken = "test_id_token"
+    stubGoogleCredential(idToken)
+    coEvery { ClerkApi.signIn.authenticateWithGoogle(token = idToken) } returns
+      ClerkResult.success(mockSignIn)
+
+    val result = googleSignInService.signInWithGoogle(unsafeMetadata = mapOf("plan" to "pro"))
+
+    assertSame(mockSignIn, (result as ClerkResult.Success).value.signIn)
+    coVerify(exactly = 0) { auth.postSignUp(any()) }
   }
 
   @Test
@@ -406,6 +413,16 @@ class GoogleSignInServiceTest {
     assertEquals(null, oauthResult.signUp)
     assertTrue(oauthResult.outcome is OAuthResult.Outcome.SignIn)
     coVerify(exactly = 1) { auth.createSignIn(any<SignIn.CreateParams.Strategy.Transfer>()) }
+  }
+
+  private fun stubGoogleCredential(idToken: String) {
+    every { mockGetCredentialResponse.credential } returns mockCustomCredential
+    every { mockCustomCredential.type } returns
+      GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+    every { mockCustomCredential.data } returns mockBundle
+    coEvery { mockGoogleCredentialManager.getSignInWithGoogleCredential() } returns
+      mockGetCredentialResponse
+    every { mockGoogleCredentialManager.getIdTokenFromCredential(mockBundle) } returns idToken
   }
 
   private fun testSignUp(verifications: Map<String, Verification?> = emptyMap()): SignUp {

@@ -233,7 +233,7 @@ internal class AuthStartViewModel(private val ioDispatcher: CoroutineDispatcher 
 
       Clerk.auth
         .signIn { this.identifier = resolvedIdentifier }
-        .onSuccess { signIn -> handleSignInSuccess(signIn, transferable) }
+        .onSuccess { signIn -> handleSignInSuccess(signIn, transferable, unsafeMetadata) }
         .onFailure {
           val matchingCodes = listOf(FORM_IDENTIFIER_NOT_FOUND, INVITATION_ACCOUNT_NOT_EXISTS)
           val shouldSignUp =
@@ -299,7 +299,7 @@ internal class AuthStartViewModel(private val ioDispatcher: CoroutineDispatcher 
   ) {
     viewModelScope.launch(ioDispatcher) {
       Clerk.auth
-        .signInWithGoogleOneTap(transferable)
+        .signInWithGoogleOneTap(transferable = transferable, unsafeMetadata = unsafeMetadata)
         .onSuccess {
           withContext(Dispatchers.Main) {
             _state.value =
@@ -344,7 +344,11 @@ internal class AuthStartViewModel(private val ioDispatcher: CoroutineDispatcher 
         if (startOAuthWithSignUp) {
           Clerk.auth.signUpWithOAuth(provider = provider, unsafeMetadata = unsafeMetadata)
         } else {
-          Clerk.auth.signInWithOAuth(provider = provider, transferable = transferable)
+          Clerk.auth.signInWithOAuth(
+            provider = provider,
+            transferable = transferable,
+            unsafeMetadata = unsafeMetadata,
+          )
         }
 
       result
@@ -372,9 +376,13 @@ internal class AuthStartViewModel(private val ioDispatcher: CoroutineDispatcher 
     }
   }
 
-  private suspend fun handleSignInSuccess(signIn: SignIn, transferable: Boolean = true) {
+  private suspend fun handleSignInSuccess(
+    signIn: SignIn,
+    transferable: Boolean = true,
+    unsafeMetadata: Map<String, Any>? = null,
+  ) {
     when {
-      signIn.requiresEnterpriseSSO() -> handleEnterpriseSSO(signIn, transferable)
+      signIn.requiresEnterpriseSSO() -> handleEnterpriseSSO(signIn, transferable, unsafeMetadata)
       else -> {
 
         _state.value =
@@ -383,9 +391,13 @@ internal class AuthStartViewModel(private val ioDispatcher: CoroutineDispatcher 
     }
   }
 
-  private suspend fun handleEnterpriseSSO(signIn: SignIn, transferable: Boolean) {
+  private suspend fun handleEnterpriseSSO(
+    signIn: SignIn,
+    transferable: Boolean,
+    unsafeMetadata: Map<String, Any>?,
+  ) {
     signIn
-      .authenticateWithEnterpriseSso(transferable = transferable)
+      .authenticateWithEnterpriseSso(transferable = transferable, unsafeMetadata = unsafeMetadata)
       .onSuccess {
         withContext(Dispatchers.Main) {
           val successType =

@@ -40,7 +40,7 @@ class ForgotPasswordViewModelTest {
   fun `OAuth cancellation leaves forgot password idle`() =
     runTest(testDispatcher) {
       val signIn = SignIn(id = "sign_in_existing", status = SignIn.Status.NEEDS_FIRST_FACTOR)
-      coEvery { authenticateWithRedirect(signIn, OAuthProvider.GITHUB, true) } returns
+      coEvery { authenticateWithRedirect(signIn, OAuthProvider.GITHUB, true, null) } returns
         ClerkResult.unknownFailure(ssoCancellation())
       val viewModel = ForgotPasswordViewModel(ioDispatcher = testDispatcher)
 
@@ -54,7 +54,7 @@ class ForgotPasswordViewModelTest {
   fun `OAuth result without sign in or sign up reports an error instead of crashing`() =
     runTest(testDispatcher) {
       val signIn = SignIn(id = "sign_in_existing", status = SignIn.Status.NEEDS_FIRST_FACTOR)
-      coEvery { authenticateWithRedirect(signIn, OAuthProvider.GITHUB, true) } returns
+      coEvery { authenticateWithRedirect(signIn, OAuthProvider.GITHUB, true, null) } returns
         ClerkResult.success(OAuthResult())
       val viewModel = ForgotPasswordViewModel(ioDispatcher = testDispatcher)
 
@@ -73,7 +73,7 @@ class ForgotPasswordViewModelTest {
       advanceUntilIdle()
 
       assertEquals(ResetPasswordViewState.NotStarted, viewModel.state.value)
-      coVerify(exactly = 0) { authenticateWithRedirect(any(), any(), any()) }
+      coVerify(exactly = 0) { authenticateWithRedirect(any(), any(), any(), any()) }
     }
 
   private fun ssoCancellation(): Throwable =

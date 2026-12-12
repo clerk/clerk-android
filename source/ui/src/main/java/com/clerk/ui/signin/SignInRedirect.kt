@@ -11,5 +11,10 @@ internal suspend fun authenticateWithRedirect(
   signIn: SignIn,
   provider: OAuthProvider,
   transferable: Boolean,
+  unsafeMetadata: Map<String, Any>?,
 ): ClerkResult<OAuthResult, ClerkErrorResponse> =
-  signIn.authenticateWithOAuth(provider = provider, transferable = transferable)
+  signIn.authenticateWithOAuth(
+    provider = provider,
+    transferable = transferable,
+    unsafeMetadata = unsafeMetadata,
+  )

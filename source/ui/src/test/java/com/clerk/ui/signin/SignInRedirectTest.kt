@@ -23,7 +23,7 @@ class SignInRedirectTest {
   }
 
   @Test
-  fun `redirect reuses the current sign in attempt`() = runTest {
+  fun `redirect reuses the current sign in attempt and forwards unsafe metadata`() = runTest {
     mockkStatic("com.clerk.api.signin.SignInExtensionsKt")
     val currentSignIn =
       SignIn(
@@ -33,9 +33,16 @@ class SignInRedirectTest {
         supportedFirstFactors = listOf(Factor(strategy = "password")),
       )
     val oauthResult = OAuthResult(signIn = currentSignIn)
+    val metadata = mapOf<String, Any>("source" to "social")
 
     coEvery {
-      currentSignIn.authenticateWithOAuth(OAuthProvider.GITHUB, transferable = true, any())
+      currentSignIn.authenticateWithOAuth(
+        OAuthProvider.GITHUB,
+        transferable = true,
+        redirectUrl = any(),
+        legalAccepted = any(),
+        unsafeMetadata = any(),
+      )
     } returns ClerkResult.success(oauthResult)
 
     val result =
@@ -43,11 +50,18 @@ class SignInRedirectTest {
         signIn = currentSignIn,
         provider = OAuthProvider.GITHUB,
         transferable = true,
+        unsafeMetadata = metadata,
       )
 
     assertSame(oauthResult, (result as ClerkResult.Success).value)
     coVerify(exactly = 1) {
-      currentSignIn.authenticateWithOAuth(OAuthProvider.GITHUB, transferable = true, any())
+      currentSignIn.authenticateWithOAuth(
+        OAuthProvider.GITHUB,
+        transferable = true,
+        redirectUrl = any(),
+        legalAccepted = any(),
+        unsafeMetadata = metadata,
+      )
     }
   }
 }

@@ -148,6 +148,56 @@ class SSOServiceAuthenticateWithRedirectTest {
     }
 
   @Test
+  fun `authenticateWithRedirect keeps unsafe_metadata off the sign in and hands it to the transfer`() =
+    runTest {
+      mockkObject(ClerkApi)
+      mockkObject(SSOService)
+      val signInApi = mockk<SignInApi>()
+      val externalVerificationRedirectUrl = "https://oauth.example.com/start"
+      val metadata = mapOf<String, Any>("plan" to "pro")
+      val createdSignIn = SignIn(id = "sign_in_123", status = SignIn.Status.NEEDS_FIRST_FACTOR)
+      val preparedSignIn =
+        SignIn(
+          id = createdSignIn.id,
+          firstFactorVerification =
+            Verification(externalVerificationRedirectUrl = externalVerificationRedirectUrl),
+        )
+      val oauthResult = OAuthResult(signIn = preparedSignIn)
+      val createParams = slot<Map<String, String>>()
+
+      every { ClerkApi.signIn } returns signInApi
+      coEvery { signInApi.createSignIn(capture(createParams)) } returns
+        ClerkResult.success(createdSignIn)
+      coEvery { signInApi.prepareSignInFirstFactor(createdSignIn.id, any()) } returns
+        ClerkResult.success(preparedSignIn)
+      coEvery {
+        SSOService.authenticateWithPreparedRedirect(
+          externalVerificationRedirectUrl = externalVerificationRedirectUrl,
+          transferable = true,
+          unsafeMetadata = metadata,
+        )
+      } returns ClerkResult.success(oauthResult)
+
+      val result =
+        SSOService.authenticateWithRedirect(
+          strategy = "oauth_google",
+          redirectUrl = "clerk://example.callback",
+          transferable = true,
+          unsafeMetadata = metadata,
+        )
+
+      assertTrue(result is ClerkResult.Success)
+      assertFalse(createParams.captured.containsKey("unsafe_metadata"))
+      coVerify(exactly = 1) {
+        SSOService.authenticateWithPreparedRedirect(
+          externalVerificationRedirectUrl = externalVerificationRedirectUrl,
+          transferable = true,
+          unsafeMetadata = metadata,
+        )
+      }
+    }
+
+  @Test
   fun `enterprise SSO sign in prepares the chosen enterprise connection`() = runTest {
     mockkObject(ClerkApi)
     mockkObject(SSOService)
