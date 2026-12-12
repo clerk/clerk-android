@@ -54,6 +54,7 @@ internal data class ReverificationUiState(
   val phase: ReverificationPhase = ReverificationPhase.Starting,
   val backStack: List<ReverificationEntry> = emptyList(),
   val newPassword: NewPasswordState = NewPasswordState(),
+  val resetsWithCallersPassword: Boolean = false,
   val errorMessage: String? = null,
 )
 
@@ -61,7 +62,7 @@ internal data class ReverificationUiState(
 internal class ReverificationViewModel(
   private val level: SessionVerification.Level,
   private val sessionId: String?,
-  signOutOfOtherSessions: Boolean = false,
+  callerPasswordReset: ReverificationResult.PasswordReset? = null,
   private val currentSession: () -> Session? = { Clerk.session },
   private val prefersPassword: () -> Boolean = { Clerk.prefersPasswordSignIn },
   private val hasLocalBiometricCredential: () -> Boolean = {
@@ -69,8 +70,19 @@ internal class ReverificationViewModel(
   },
   private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
-  private val freshNewPassword = NewPasswordState(signOutOfOtherSessions = signOutOfOtherSessions)
-  private val _state = MutableStateFlow(ReverificationUiState(newPassword = freshNewPassword))
+  val callerChoseNewPassword = callerPasswordReset != null
+  private val emptyNewPassword =
+    NewPasswordState(signOutOfOtherSessions = callerPasswordReset?.signOutOfOtherSessions == true)
+  private val callersNewPassword = callerPasswordReset?.let {
+    emptyNewPassword.copy(password = it.newPassword, confirmation = it.newPassword)
+  }
+  private val _state =
+    MutableStateFlow(
+      ReverificationUiState(
+        newPassword = callersNewPassword ?: emptyNewPassword,
+        resetsWithCallersPassword = callerChoseNewPassword,
+      )
+    )
   val state: StateFlow<ReverificationUiState> = _state.asStateFlow()
 
   private var session: Session? = null
@@ -82,6 +94,7 @@ internal class ReverificationViewModel(
   private var challengeGeneration = 0
   private var currentCodeChallenge: String? = null
   private var passwordReset: ReverificationResult.PasswordReset? = null
+  private var passwordResetReason: PasswordResetReason? = null
 
   init {
     viewModelScope.launch { start() }
@@ -128,7 +141,7 @@ internal class ReverificationViewModel(
       } ?: ReverificationDestination.GetHelp
     _state.update {
       it
-        .withBackStack(freshNewPassword, listOf(entry(root)))
+        .withBackStack(freshNewPassword(it), listOf(entry(root)))
         .copy(phase = ReverificationPhase.Ready)
     }
   }
@@ -157,14 +170,28 @@ internal class ReverificationViewModel(
     get() = ReverificationFactors.resetPasswordFactor(verification?.supportedFirstFactors.orEmpty())
 
   fun navigate(destination: ReverificationDestination) {
-    _state.update { it.withBackStack(freshNewPassword, it.backStack + entry(destination)) }
+    _state.update { it.withBackStack(freshNewPassword(it), it.backStack + entry(destination)) }
   }
 
   fun navigateBack(): Boolean {
     if (_state.value.backStack.size <= 1) return false
-    _state.update { it.withBackStack(freshNewPassword, it.backStack.dropLast(1)) }
+    _state.update { it.withBackStack(freshNewPassword(it), it.backStack.dropLast(1)) }
     return true
   }
+
+  fun startPasswordReset(resetFactor: Factor, reason: PasswordResetReason) {
+    passwordResetReason = reason
+    navigate(
+      if (_state.value.resetsWithCallersPassword) {
+        ReverificationDestination.FactorEntry(resetFactor, ReverificationStage.FIRST_FACTOR)
+      } else {
+        ReverificationDestination.NewPassword(resetFactor, reason)
+      }
+    )
+  }
+
+  private fun freshNewPassword(state: ReverificationUiState): NewPasswordState =
+    callersNewPassword?.takeIf { state.resetsWithCallersPassword } ?: emptyNewPassword
 
   private fun entry(destination: ReverificationDestination) =
     ReverificationEntry(nextEntryId++, destination)
@@ -192,11 +219,21 @@ internal class ReverificationViewModel(
 
   fun rejectNewPassword(message: String, password: String, fromEntryId: Int) {
     val current = _state.value
+    if (current.newPassword.password != password) return
+    _state.update {
+      it.copy(newPassword = it.newPassword.copy(error = message), resetsWithCallersPassword = false)
+    }
+    val codeEntry = current.backStack.lastOrNull()?.takeIf { it.id == fromEntryId } ?: return
     val formIsOpen =
       current.backStack.any { it.destination is ReverificationDestination.NewPassword }
-    if (!formIsOpen || current.newPassword.password != password) return
-    updateNewPasswordState { it.copy(error = message) }
-    if (current.backStack.lastOrNull()?.id == fromEntryId) navigateBack()
+    val resetFactor = (codeEntry.destination as? ReverificationDestination.FactorEntry)?.factor
+    val reason = passwordResetReason
+    if (formIsOpen || resetFactor == null || reason == null) {
+      navigateBack()
+    } else {
+      val askForAnother = entry(ReverificationDestination.NewPassword(resetFactor, reason))
+      _state.update { it.copy(backStack = it.backStack.dropLast(1) + askForAnother) }
+    }
   }
 
   private fun updateNewPasswordState(transform: (NewPasswordState) -> NewPasswordState) {

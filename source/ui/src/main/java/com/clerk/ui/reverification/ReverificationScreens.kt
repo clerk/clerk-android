@@ -3,6 +3,7 @@
 package com.clerk.ui.reverification
 
 import android.content.Context
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
@@ -36,6 +37,7 @@ import com.clerk.ui.core.button.standard.ClerkButton
 import com.clerk.ui.core.button.standard.ClerkButtonConfiguration
 import com.clerk.ui.core.button.standard.ClerkButtonDefaults
 import com.clerk.ui.core.button.standard.ClerkTextButton
+import com.clerk.ui.core.dimens.dp16
 import com.clerk.ui.core.dimens.dp24
 import com.clerk.ui.core.dimens.dp72
 import com.clerk.ui.core.input.ClerkCodeInputField
@@ -102,6 +104,7 @@ private fun ContinueButton(
     onClick = onClick,
     isLoading = isLoading,
     isEnabled = isEnabled,
+    paddingValues = PaddingValues(horizontal = dp16),
     icons =
       ClerkButtonDefaults.icons(
         trailingIcon = R.drawable.ic_triangle_right,
@@ -130,7 +133,17 @@ internal fun ReverificationPasswordScreen(
   onSubmit: () -> Unit,
   onResetPassword: (() -> Unit)?,
   onUseAnotherMethod: (() -> Unit)?,
+  savesNewPasswordWith: Factor? = null,
 ) {
+  val savingNewPasswordReason = state.passwordResetReason.takeIf { savesNewPasswordWith != null }
+  val fieldError =
+    when (savingNewPasswordReason) {
+      PasswordResetReason.PWNED ->
+        stringResource(R.string.reverification_password_pwned_save_new_password)
+      PasswordResetReason.COMPROMISED ->
+        stringResource(R.string.reverification_password_compromised_save_new_password)
+      null -> state.fieldError
+    }
   ReverificationScaffold(
     chrome = chrome,
     title = stringResource(R.string.reverification_title),
@@ -141,8 +154,8 @@ internal fun ReverificationPasswordScreen(
       value = password,
       onValueChange = onPasswordChange,
       label = stringResource(R.string.enter_your_password),
-      isError = state.fieldError != null,
-      supportingText = state.fieldError,
+      isError = fieldError != null,
+      supportingText = fieldError,
       visualTransformation = PasswordVisualTransformation(),
       inputContentType = ContentType.Password,
       keyboardOptions =
@@ -166,7 +179,7 @@ internal fun ReverificationPasswordScreen(
       ContinueButton(
         onClick = onResetPassword,
         isLoading = false,
-        text = stringResource(R.string.reset_password),
+        text = resetButtonText(savesNewPasswordWith),
         testTag = ClerkTestTags.Reverification.resetPasswordButton,
       )
     } else {
@@ -181,6 +194,13 @@ internal fun ReverificationPasswordScreen(
 }
 
 @Composable
+private fun resetButtonText(savesNewPasswordWith: Factor?): String {
+  val context = LocalContext.current
+  return savesNewPasswordWith?.let { ReverificationTextIconHelper.actionText(it, context) }
+    ?: stringResource(R.string.reset_password)
+}
+
+@Composable
 internal fun ReverificationCodeScreen(
   chrome: ReverificationChrome,
   factor: Factor,
@@ -188,11 +208,12 @@ internal fun ReverificationCodeScreen(
   onCodeChange: (String) -> Unit,
   onResend: () -> Unit,
   onUseAnotherMethod: (() -> Unit)?,
+  savesNewPassword: Boolean = false,
 ) {
   ReverificationScaffold(
     chrome = chrome,
-    title = stringResource(R.string.reverification_title),
-    subtitle = codeSubtitle(factor),
+    title = codeTitle(factor, savesNewPassword),
+    subtitle = codeSubtitle(factor, savesNewPassword),
     identifier = factor.safeIdentifier?.formattedAsPhoneNumberIfPossible,
   ) {
     ClerkCodeInputField(
@@ -207,12 +228,29 @@ internal fun ReverificationCodeScreen(
 }
 
 @Composable
-private fun codeSubtitle(factor: Factor): String =
+private fun codeTitle(factor: Factor, savesNewPassword: Boolean): String =
+  when {
+    !savesNewPassword -> stringResource(R.string.reverification_title)
+    factor.strategyType == Strategy.ResetPasswordPhoneCode ->
+      stringResource(R.string.check_your_phone)
+    else -> stringResource(R.string.check_your_email)
+  }
+
+@Composable
+private fun codeSubtitle(factor: Factor, savesNewPassword: Boolean): String =
   when (factor.strategyType) {
     Strategy.EmailCode,
-    Strategy.ResetPasswordEmailCode -> stringResource(R.string.reverification_email_code_subtitle)
+    Strategy.ResetPasswordEmailCode ->
+      stringResource(
+        if (savesNewPassword) R.string.reverification_email_code_save_new_password
+        else R.string.reverification_email_code_subtitle
+      )
     Strategy.PhoneCode,
-    Strategy.ResetPasswordPhoneCode -> stringResource(R.string.reverification_phone_code_subtitle)
+    Strategy.ResetPasswordPhoneCode ->
+      stringResource(
+        if (savesNewPassword) R.string.reverification_phone_code_save_new_password
+        else R.string.reverification_phone_code_subtitle
+      )
     else -> stringResource(R.string.reverification_totp_subtitle)
   }
 
@@ -327,6 +365,10 @@ private object ReverificationTextIconHelper : TextIconHelper() {
       Strategy.Password -> context.getString(R.string.use_your_password)
       Strategy.Passkey -> context.getString(R.string.use_your_passkey)
       Strategy.TrustedDevice -> context.getString(R.string.continue_with_biometrics)
+      Strategy.ResetPasswordEmailCode ->
+        super.actionText(factor.copy(strategy = Strategy.EmailCode.value), context)
+      Strategy.ResetPasswordPhoneCode ->
+        super.actionText(factor.copy(strategy = Strategy.PhoneCode.value), context)
       else -> super.actionText(factor, context)
     }
 
@@ -336,6 +378,13 @@ private object ReverificationTextIconHelper : TextIconHelper() {
       else -> super.iconResource(factor)
     }
 }
+
+@Composable
+private fun resetReasonText(reason: PasswordResetReason): String =
+  when (reason) {
+    PasswordResetReason.PWNED -> stringResource(R.string.reverification_password_pwned)
+    PasswordResetReason.COMPROMISED -> stringResource(R.string.reverification_password_compromised)
+  }
 
 @Composable
 internal fun ReverificationNewPasswordScreen(
@@ -349,18 +398,14 @@ internal fun ReverificationNewPasswordScreen(
   onConfirmNewPasswordChange: (String) -> Unit,
   onSignOutOfOtherSessionsChange: (Boolean) -> Unit,
   onContinue: () -> Unit,
+  showsSignOutOfOtherSessions: Boolean = true,
 ) {
   val confirmFocusRequester = remember { FocusRequester() }
   val passwordsMatch = confirmNewPassword.isEmpty() || newPassword == confirmNewPassword
   val canContinue = newPassword.isNotBlank() && newPassword == confirmNewPassword
   ReverificationScaffold(chrome = chrome, title = stringResource(R.string.set_new_password)) {
     Text(
-      text =
-        when (reason) {
-          PasswordResetReason.PWNED -> stringResource(R.string.reverification_password_pwned)
-          PasswordResetReason.COMPROMISED ->
-            stringResource(R.string.reverification_password_compromised)
-        },
+      text = resetReasonText(reason),
       style = ClerkMaterialTheme.typography.bodyMedium,
       color = ClerkMaterialTheme.colors.warning,
       textAlign = TextAlign.Center,
@@ -404,8 +449,10 @@ internal fun ReverificationNewPasswordScreen(
       keyboardActions = KeyboardActions(onDone = { if (canContinue) onContinue() }),
     )
     Spacers.Vertical.Spacer24()
-    SignOutOfOtherDevicesRow(signOutOfOtherSessions, onSignOutOfOtherSessionsChange)
-    Spacers.Vertical.Spacer24()
+    if (showsSignOutOfOtherSessions) {
+      SignOutOfOtherDevicesRow(signOutOfOtherSessions, onSignOutOfOtherSessionsChange)
+      Spacers.Vertical.Spacer24()
+    }
     ContinueButton(onClick = onContinue, isLoading = false, isEnabled = canContinue)
   }
 }

@@ -218,15 +218,86 @@ class ReverificationViewModelTest : ReverificationViewModelTestBase() {
   }
 
   @Test
-  fun theNewPasswordStepKeepsTheSignOutChoiceItWasGivenThroughTheFirstStep() = runTest {
-    val viewModel = startedViewModel(signOutOfOtherSessions = true)
+  fun startingAResetAsksForTheNewPasswordWhenTheCallerPassedNone() = runTest {
+    val viewModel = startedViewModel()
     advanceUntilIdle()
-    viewModel.navigate(otherMethods(email))
+
+    viewModel.startPasswordReset(resetEmail, PasswordResetReason.PWNED)
+
+    assertEquals(
+      ReverificationDestination.NewPassword(resetEmail, PasswordResetReason.PWNED),
+      viewModel.top,
+    )
+  }
+
+  @Test
+  fun aResetSavesThePasswordAndSignOutChoiceTheCallerPassed() = runTest {
+    val viewModel = startedViewModel(callerPasswordReset = formPasswordReset)
+    coEvery { session.verifyWithResetPasswordEmailCode(any(), any(), any()) } returns
+      ClerkResult.success(verification(SessionVerification.Status.COMPLETE))
+    advanceUntilIdle()
+
+    viewModel.startPasswordReset(resetEmail, PasswordResetReason.PWNED)
+    assertEquals(firstFactor(resetEmail), viewModel.top)
+    viewModel.screen().verifyCode("424242")
+    advanceUntilIdle()
+
+    coVerify { session.verifyWithResetPasswordEmailCode("424242", "Form-Password-1!", true) }
+    assertEquals(
+      ReverificationPhase.Complete("sess_1", ReverificationResult(formPasswordReset)),
+      viewModel.state.value.phase,
+    )
+  }
+
+  @Test
+  fun aRejectedCallerPasswordAsksForANewOneWithClerksError() = runTest {
+    prefersPassword = true
+    val viewModel = startedViewModel(callerPasswordReset = formPasswordReset)
+    coEvery { session.verifyWithResetPasswordEmailCode(any(), any(), any()) } returns
+      failure("form_password_length_too_short", paramName = "password")
+    advanceUntilIdle()
+    viewModel.startPasswordReset(resetEmail, PasswordResetReason.PWNED)
+
+    viewModel.screen().verifyCode("424242")
+    advanceUntilIdle()
+
+    assertEquals(
+      listOf(
+        firstFactor(password),
+        ReverificationDestination.NewPassword(resetEmail, PasswordResetReason.PWNED),
+      ),
+      viewModel.state.value.backStack.map { it.destination },
+    )
+    assertEquals(
+      NewPasswordState(
+        password = "Form-Password-1!",
+        confirmation = "Form-Password-1!",
+        signOutOfOtherSessions = true,
+        error = "form_password_length_too_short",
+      ),
+      viewModel.state.value.newPassword,
+    )
+    assertEquals(false, viewModel.state.value.resetsWithCallersPassword)
+  }
+
+  @Test
+  fun aResetAfterTheCallersPasswordWasRejectedAsksForTheNewPassword() = runTest {
+    val viewModel = startedViewModel(callerPasswordReset = formPasswordReset)
+    coEvery { session.verifyWithResetPasswordEmailCode(any(), any(), any()) } returns
+      failure("form_password_length_too_short", paramName = "password")
+    advanceUntilIdle()
+    viewModel.startPasswordReset(resetEmail, PasswordResetReason.PWNED)
+    viewModel.screen().verifyCode("424242")
+    advanceUntilIdle()
+
     viewModel.navigateBack()
+    viewModel.startPasswordReset(resetEmail, PasswordResetReason.PWNED)
 
-    viewModel.navigate(ReverificationDestination.NewPassword(resetEmail, PasswordResetReason.PWNED))
-
-    assertEquals(true, viewModel.state.value.newPassword.signOutOfOtherSessions)
+    assertEquals(
+      ReverificationDestination.NewPassword(resetEmail, PasswordResetReason.PWNED),
+      viewModel.top,
+    )
+    assertEquals(NewPasswordState(signOutOfOtherSessions = true), viewModel.state.value.newPassword)
   }
 
   @Test
