@@ -104,12 +104,14 @@ abstract class ReverificationViewModelTestBase {
     ClerkResult.success(verification(SessionVerification.Status.NEEDS_SECOND_FACTOR))
 
   internal fun startedViewModel(
-    start: SessionVerification = verification(SessionVerification.Status.NEEDS_FIRST_FACTOR)
+    start: SessionVerification = verification(SessionVerification.Status.NEEDS_FIRST_FACTOR),
+    signOutOfOtherSessions: Boolean = false,
   ): ReverificationViewModel {
     coEvery { session.startVerification(any()) } returns ClerkResult.success(start)
     return ReverificationViewModel(
       level = SessionVerification.Level.SECOND_FACTOR,
       sessionId = "sess_1",
+      signOutOfOtherSessions = signOutOfOtherSessions,
       currentSession = { session },
       prefersPassword = { prefersPassword },
       hasLocalBiometricCredential = { biometricCredential },

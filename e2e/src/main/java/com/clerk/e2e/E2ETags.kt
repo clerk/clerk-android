@@ -25,6 +25,9 @@ internal object E2ETags {
     const val CUSTOM_SIGN_IN = "e2e.home.customSignIn"
     const val RESET_PASSWORD_REVERIFICATION = "e2e.home.resetPasswordReverification"
     const val NATIVE_TO_WEB = "e2e.home.nativeToWeb"
+    const val REVERIFY_FIRST_FACTOR = "e2e.home.reverify.firstFactor"
+    const val REQUIRE_RECENT_FIRST_FACTOR = "e2e.home.requireRecentFirstFactor"
+    const val REVERIFICATION_RESULT = "e2e.home.reverificationResult"
   }
 
   object NativeToWeb {

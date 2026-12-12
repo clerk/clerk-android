@@ -126,7 +126,7 @@ internal class ReverificationFactorViewModel(
     _state.update { it.copy(isLoading = true) }
     viewModelScope.launch {
       try {
-        val result = flow.attemptOutlivingScreen(request)
+        val result = flow.attemptOutlivingScreen(request = request)
         if (result is ClerkResult.Failure) onFailure(result)
       } finally {
         _state.update { it.copy(isLoading = false) }
@@ -154,9 +154,19 @@ internal class ReverificationFactorViewModel(
     _state.update { it.copy(codeState = VerificationUiState.Verifying) }
     val newPassword = flow.state.value.newPassword
     viewModelScope.launch {
-      val result = flow.attemptOutlivingScreen { session ->
-        attemptCode(session, code, newPassword).also { rejectNewPassword(it, newPassword) }
-      }
+      val passwordReset =
+        if (factor.isResetPasswordFactor) {
+          ReverificationResult.PasswordReset(
+            newPassword.password,
+            newPassword.signOutOfOtherSessions,
+          )
+        } else {
+          null
+        }
+      val result =
+        flow.attemptOutlivingScreen(passwordReset) { session ->
+          attemptCode(session, code, newPassword).also { rejectNewPassword(it, newPassword) }
+        }
       if (check != latestCodeCheck) return@launch
       when (result) {
         null -> resetCodeState()
