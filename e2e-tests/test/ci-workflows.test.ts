@@ -242,7 +242,9 @@ describe('the runners', () => {
     });
     assert.deepEqual(labels, [
       `verify: ${BLACKSMITH}`,
-      `verify-e2e / e2e-tests: ${BLACKSMITH}`,
+      `verify-e2e / prepare-host: ${BLACKSMITH}`,
+      `verify-e2e / shard: ${BLACKSMITH}`,
+      'verify-e2e / e2e-tests: ubuntu-latest',
       `integration-test / integration-test: ${BLACKSMITH}`,
       `paparazzi-verify / verify: ${BLACKSMITH}`,
       'create-release: ubuntu-latest',
@@ -298,7 +300,7 @@ describe('the Gradle state in the Actions cache', () => {
       'android-test.yml test-module source-ui-unit: Setup Gradle',
       'checks.yml checks: Set up Gradle',
       'detekt.yml detekt: Set up Gradle',
-      'verify-e2e.yml e2e-tests: Setup Gradle',
+      'verify-e2e.yml prepare-host: Setup Gradle',
     ]);
     assert.deepEqual(saving('refs/pull/1148/merge', { jdk: true }), []);
     assert.deepEqual(saving('refs/tags/1.2.3', { jdk: true }), []);
