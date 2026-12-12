@@ -96,7 +96,6 @@ internal suspend fun Auth.createSignUp(
   return postSignUp(fields)
 }
 
-/** Creates the sign-up a Google One Tap sign-in transfers into, with [unsafeMetadata] if given. */
 internal suspend fun Auth.createGoogleOneTapSignUp(
   token: String,
   unsafeMetadata: Map<String, Any>?,
