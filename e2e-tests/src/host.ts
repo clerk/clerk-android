@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { run } from '@clerk/internal-mobile-e2e/core/exec';
@@ -22,6 +22,20 @@ export const host: HostAdapter = {
   appId: app.id,
   buildInputs: () => BUILD_INPUTS,
   async build(platform, key, into) {
+    const prebuilt = process.env.VERIFY_PREBUILT_APK?.trim();
+    if (prebuilt) {
+      if (!existsSync(prebuilt)) {
+        throw new VerifyFailure(
+          'NOT_READY',
+          `VERIFY_PREBUILT_APK does not exist: ${prebuilt}`,
+          'build or restore the e2e APK first, or unset VERIFY_PREBUILT_APK',
+        );
+      }
+      mkdirSync(into, { recursive: true });
+      const path = join(into, 'e2e-debug.apk') as ScratchPath;
+      copyFileSync(prebuilt, path);
+      return { platform, key, appId: APP_ID, path, source: 'local' };
+    }
     const java = resolveJavaHome();
     if (!java.ok) throw new VerifyFailure('NOT_READY', java.detail, java.fix);
     const result = await run('./gradlew', ASSEMBLE_HOST, { cwd: WORKTREE, env: { ...withoutClerkKeys(process.env), JAVA_HOME: java.home, ANDROID_HOME: sdkRoot() } });
