@@ -15,6 +15,8 @@ import com.clerk.api.user.get
 import com.clerk.api.user.setProfileImage
 import com.clerk.api.user.update
 import com.clerk.ui.core.common.guardUser
+import com.clerk.ui.reverification.isReverificationCancelled
+import com.clerk.ui.reverification.reverify
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -126,12 +128,18 @@ internal class UpdateProfileViewModel(
     _state.value = State.Loading
     guardUser({ _state.value = State.Error("User not authenticated") }) { user ->
       viewModelScope.launch {
-        user
-          .update(
-            User.UpdateParams(firstName = firstName, lastName = lastName, username = username)
-          )
+        val params =
+          User.UpdateParams(firstName = firstName, lastName = lastName, username = username)
+        Clerk.reverify { user.update(params) }
           .flatMap { user.get() }
-          .onFailure { _state.value = State.Error("Failed to update profile: ${it.errorMessage}") }
+          .onFailure {
+            _state.value =
+              if (it.isReverificationCancelled) {
+                State.Idle
+              } else {
+                State.Error("Failed to update profile: ${it.errorMessage}")
+              }
+          }
           .onSuccess { _state.value = State.Success }
       }
     }
