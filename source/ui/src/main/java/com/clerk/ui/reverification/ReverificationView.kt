@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -65,17 +66,21 @@ internal fun ReverificationView(
 @SuppressLint("ComposeViewModelForwarding")
 private fun ReverificationContent(
   level: SessionVerification.Level,
-  sessionId: String?,
+  requestSessionId: String?,
   onVerified: (sessionId: String) -> Unit,
   onClose: () -> Unit,
-  viewModel: ReverificationViewModel = viewModel { ReverificationViewModel(level, sessionId) },
+  viewModel: ReverificationViewModel = viewModel {
+    ReverificationViewModel(level, requestSessionId)
+  },
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val session by Clerk.sessionFlow.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
   val telemetry = LocalTelemetryCollector.current
+  val currentOnVerified by rememberUpdatedState(onVerified)
+  val currentOnClose by rememberUpdatedState(onClose)
 
-  LaunchedEffect(Unit) {
+  LaunchedEffect(level) {
     telemetry.record(
       TelemetryEvents.viewDidAppear(
         viewName = "ReverificationView",
@@ -83,7 +88,9 @@ private fun ReverificationContent(
       )
     )
   }
-  LaunchedEffect(session?.id, sessionId) { if (session?.id != sessionId) onClose() }
+  LaunchedEffect(session?.id, requestSessionId) {
+    if (session?.id != requestSessionId) currentOnClose()
+  }
   LaunchedEffect(state.errorMessage) {
     state.errorMessage?.let {
       snackbarHostState.showSnackbar(it)
@@ -91,7 +98,9 @@ private fun ReverificationContent(
     }
   }
   val phase = state.phase
-  LaunchedEffect(phase) { if (phase is ReverificationPhase.Complete) onVerified(phase.sessionId) }
+  LaunchedEffect(phase) {
+    if (phase is ReverificationPhase.Complete) currentOnVerified(phase.sessionId)
+  }
 
   val chrome =
     ReverificationChrome(
