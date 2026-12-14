@@ -4,6 +4,7 @@ import androidx.credentials.Credential
 import androidx.credentials.CustomCredential
 import androidx.credentials.exceptions.GetCredentialException
 import com.clerk.api.Clerk
+import com.clerk.api.auth.createGoogleOneTapSignUp
 import com.clerk.api.auth.createSignUp
 import com.clerk.api.credentials.CredentialFlowException
 import com.clerk.api.credentials.classifyGetCredentialFailure
@@ -22,12 +23,13 @@ internal class GoogleSignInService(
 ) {
 
   suspend fun signInWithGoogle(
-    transferable: Boolean = true
+    transferable: Boolean = true,
+    unsafeMetadata: Map<String, Any>? = null,
   ): ClerkResult<OAuthResult, ClerkErrorResponse> =
     catchingClerkResult(onException = { ClerkLogger.e("Google sign-in failed: ${it.message}") }) {
       try {
         val result = googleCredentialManager.getSignInWithGoogleCredential()
-        handleSignInResult(result.credential, transferable)
+        handleSignInResult(result.credential, transferable, unsafeMetadata)
       } catch (e: GetCredentialException) {
         ClerkLogger.e("Error retrieving Google ID token: ${e.message}")
         classifyGetCredentialFailure(e, credentialTypes = listOf(SignIn.CredentialType.GOOGLE))
@@ -54,6 +56,7 @@ internal class GoogleSignInService(
   suspend fun handleSignInResult(
     credential: Credential,
     transferable: Boolean = true,
+    unsafeMetadata: Map<String, Any>? = null,
   ): ClerkResult<OAuthResult, ClerkErrorResponse> {
     return if (
       credential is CustomCredential &&
@@ -72,7 +75,7 @@ internal class GoogleSignInService(
               transferable
           ) {
             Clerk.auth
-              .createSignUp(SignUp.CreateParams.GoogleOneTap(token = idToken))
+              .createGoogleOneTapSignUp(idToken, unsafeMetadata)
               .signUpToOAuthResultWithTransfer()
           } else {
             authResult.signInToOAuthResult()
