@@ -24,16 +24,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  e2e-tests:
+  prepare-host:
+    name: Prepare the e2e host APK
     if: github.event_name != 'schedule' || github.repository == 'clerk/clerk-android'
     runs-on: ${{ inputs.runner || vars.VERIFY_CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 60
+    timeout-minutes: 30
     permissions:
       contents: read
     env:
-      PACKAGE: e2e-tests
-      CLI: e2e-tests/bin/control-clerk-android
-      VERIFY_THROWAWAY_HOURS: "2"
+      SESSION_BUILD: e2e-tests/src/platform/android/session-build.ts
+    outputs:
+      apk_key: ${{ steps.app.outputs.key }}
+      apk_ready: ${{ steps.stored.outputs.cache-hit == 'true' || steps.report.outputs.store != '' }}
     steps:
       - name: Check that the end-to-end tests can run
         env:
@@ -48,6 +50,10 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
       - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
@@ -59,9 +65,88 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      # A cache restores to the path it was saved from, so this matches verify-app-cache.yml and verify-remote.yml.
+      - name: Name the directory that verify-remote sessions use
+        run: |
+          mkdir -p "$RUNNER_TEMP/verify-remote"
+          echo "VERIFY_SESSION_WORK=$RUNNER_TEMP/verify-remote" >> "$GITHUB_ENV"
+
+      - name: Install the Android platform the build compiles against
+        run: |
+          for package in $(node "$SESSION_BUILD" platform "$VERIFY_SESSION_WORK"); do
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "$package" < /dev/null > /dev/null && break
+          done
+
+      - name: Name the APK
+        id: app
+        run: node "$SESSION_BUILD" name "$VERIFY_SESSION_WORK"
+
+      - name: Look for the stored APK
+        id: stored
+        if: steps.app.outputs.key != ''
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/verify-remote/apks/${{ steps.app.outputs.key }}
+          key: verify-e2e-apk-${{ steps.app.outputs.key }}
+          lookup-only: true
+
+      - name: Build the e2e APK
+        id: report
+        if: steps.app.outputs.key != '' && steps.stored.outputs.cache-hit != 'true'
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          node "$SESSION_BUILD" build "$VERIFY_SESSION_WORK"
+          node "$SESSION_BUILD" outcome "$VERIFY_SESSION_WORK"
+          ./gradlew --stop
+
+      - name: Store the APK
+        if: steps.report.outputs.store != ''
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/verify-remote/apks/${{ steps.report.outputs.store }}
+          key: verify-e2e-apk-${{ steps.report.outputs.store }}
+
+  shard:
+    name: Run end-to-end tests (shard ${{ matrix.shard }}/5)
+    needs: prepare-host
+    if: github.event_name != 'schedule' || github.repository == 'clerk/clerk-android'
+    runs-on: ${{ inputs.runner || vars.VERIFY_CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    env:
+      PACKAGE: e2e-tests
+      CLI: e2e-tests/bin/control-clerk-android
+      VERIFY_THROWAWAY_HOURS: "2"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'zulu'
+          cache-jdk: true
+          cache-read-only: true
+
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+
+      - name: Restore the stored e2e APK
+        id: apk
+        if: needs.prepare-host.outputs.apk_ready == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/verify-remote/apks/${{ needs.prepare-host.outputs.apk_key }}
+          key: verify-e2e-apk-${{ needs.prepare-host.outputs.apk_key }}
 
       - name: Enable KVM
         run: |
@@ -82,19 +167,20 @@ jobs:
         run: npm ci --prefix "$PACKAGE" --no-audit --no-fund
 
       - name: Build the e2e host and boot an emulator
-        timeout-minutes: 15
+        timeout-minutes: 10
         env:
           MOBILE_VERIFICATION_PLATFORM_API_KEY: ${{ secrets.MOBILE_VERIFICATION_PLATFORM_API_KEY }}
+          VERIFY_PREBUILT_APK: ${{ steps.apk.outputs.cache-hit == 'true' && format('{0}/verify-remote/apks/{1}/e2e-debug.apk', runner.temp, needs.prepare-host.outputs.apk_key) || '' }}
         run: |
           "$CLI" up --backend local
 
       - name: Run the end-to-end tests
-        timeout-minutes: 35
+        timeout-minutes: 15
         env:
           MOBILE_VERIFICATION_PLATFORM_API_KEY: ${{ secrets.MOBILE_VERIFICATION_PLATFORM_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          "$CLI" run --all --backend local --retries 1 --max-failures 5 --github-report
+          "$CLI" run --all --shard "${{ matrix.shard }}/5" --backend local --retries 1 --max-failures 5 --github-report
 
       - name: Release the emulator and delete the Clerk application
         if: always() && steps.install.outcome == 'success'
@@ -128,7 +214,7 @@ jobs:
         if: ${{ !cancelled() && steps.evidence.outputs.upload == 'true' }}
         uses: actions/upload-artifact@v7
         with:
-          name: verify-e2e-android
+          name: verify-e2e-android-shard-${{ matrix.shard }}
           overwrite: true
           include-hidden-files: true
           path: |
@@ -143,6 +229,23 @@ jobs:
             ${{ env.PACKAGE }}/.verify/runs/*/e2e*/results
           retention-days: 3
           if-no-files-found: warn
+
+  e2e-tests:
+    needs: [prepare-host, shard]
+    if: ${{ always() && (github.event_name != 'schedule' || github.repository == 'clerk/clerk-android') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check that every shard passed
+        env:
+          PREPARE_RESULT: ${{ needs.prepare-host.result }}
+          SHARD_RESULT: ${{ needs.shard.result }}
+        run: |
+          echo "prepare-host: $PREPARE_RESULT"
+          echo "shard: $SHARD_RESULT"
+          [ "$PREPARE_RESULT" = "success" ] && [ "$SHARD_RESULT" = "success" ]
 
   notify:
     needs: e2e-tests
