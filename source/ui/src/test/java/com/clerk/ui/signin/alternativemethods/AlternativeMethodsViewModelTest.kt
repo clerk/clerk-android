@@ -62,6 +62,20 @@ class AlternativeMethodsViewModelTest {
   }
 
   @Test
+  fun `OAuth forwards unsafe metadata to the redirect`() = runTest {
+    val signIn = SignIn(id = "sign_in_existing", status = SignIn.Status.NEEDS_FIRST_FACTOR)
+    val metadata = mapOf<String, Any>("plan" to "pro")
+    coEvery { authenticateWithRedirect(signIn, OAuthProvider.GITHUB, true, metadata) } returns
+      ClerkResult.unknownFailure(ssoCancellation())
+    val viewModel = AlternativeMethodsViewModel()
+
+    viewModel.signInWithProvider(OAuthProvider.GITHUB, unsafeMetadata = metadata, signIn = signIn)
+    advanceUntilIdle()
+
+    coVerify(exactly = 1) { authenticateWithRedirect(signIn, OAuthProvider.GITHUB, true, metadata) }
+  }
+
+  @Test
   fun `missing sign in returns to auth start`() = runTest {
     val viewModel = AlternativeMethodsViewModel()
 
