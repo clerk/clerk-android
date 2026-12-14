@@ -106,7 +106,13 @@ private fun SignInFactorAlternativeMethodsViewImpl(
     if (providers.isNotEmpty()) {
       ClerkSocialRow(
         providers = providers,
-        onClick = { viewModel.signInWithProvider(it, authState.mode.transferable) },
+        onClick = {
+          viewModel.signInWithProvider(
+            provider = it,
+            transferable = authState.mode.transferable,
+            unsafeMetadata = authState.unsafeMetadata,
+          )
+        },
       )
       Spacers.Vertical.Spacer24()
       TextDivider(text = stringResource(R.string.or))

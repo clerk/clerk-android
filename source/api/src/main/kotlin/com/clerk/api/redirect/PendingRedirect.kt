@@ -35,6 +35,7 @@ internal sealed class PendingRedirect<T : Any> {
     val redirectFlow: RedirectFlow,
     val signUp: SignUp?,
     val legalAccepted: Boolean? = null,
+    val unsafeMetadata: Map<String, Any>? = null,
   ) : PendingRedirect<OAuthResult>() {
     override val supersededReason = "New authentication started, cancelling previous attempt"
     override val cancelledReason = "Authentication cancelled"

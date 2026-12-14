@@ -380,6 +380,8 @@ public class Auth internal constructor() {
    * @param redirectUrl The native callback URL. Defaults to the callback registered by the SDK. A
    *   custom value needs an intent filter that routes it to `com.clerk.api.sso.SSOReceiverActivity`
    *   in the application manifest. [handle] only completes OAuth callbacks with a `clerk` scheme.
+   * @param unsafeMetadata Custom metadata attached to the user if the flow transfers to a sign-up.
+   *   Clerk does not validate it, so it must not hold sensitive information.
    * @return A [ClerkResult] containing the [OAuthResult] on success, or a [ClerkErrorResponse] on
    *   failure. The result holds a sign-up instead of a sign-in when the flow transferred.
    *
@@ -392,12 +394,22 @@ public class Auth internal constructor() {
     provider: OAuthProvider,
     transferable: Boolean = true,
     redirectUrl: String = RedirectConfiguration.DEFAULT_REDIRECT_URL,
+    unsafeMetadata: Map<String, Any>? = null,
   ): ClerkResult<OAuthResult, ClerkErrorResponse> {
     return authenticateSignInWithRedirect(
       SignIn.AuthenticateWithRedirectParams.OAuth(provider = provider, redirectUrl = redirectUrl),
       transferable = transferable,
+      unsafeMetadata = unsafeMetadata,
     )
   }
+
+  @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+  public suspend fun signInWithOAuth(
+    provider: OAuthProvider,
+    transferable: Boolean = true,
+    redirectUrl: String = RedirectConfiguration.DEFAULT_REDIRECT_URL,
+  ): ClerkResult<OAuthResult, ClerkErrorResponse> =
+    signInWithOAuth(provider, transferable, redirectUrl, unsafeMetadata = null)
 
   @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
   public suspend fun signInWithOAuth(
@@ -409,6 +421,8 @@ public class Auth internal constructor() {
    *
    * @param transferable Whether the flow may turn into a sign-up when the Google account has no
    *   Clerk user yet. Defaults to `true`.
+   * @param unsafeMetadata Custom metadata attached to the user if the flow transfers to a sign-up.
+   *   Clerk does not validate it, so it must not hold sensitive information.
    * @return A [ClerkResult] containing the [OAuthResult] on success, or a [ClerkErrorResponse] on
    *   failure.
    *
@@ -418,10 +432,19 @@ public class Auth internal constructor() {
    * ```
    */
   public suspend fun signInWithGoogleOneTap(
-    transferable: Boolean = true
+    transferable: Boolean = true,
+    unsafeMetadata: Map<String, Any>? = null,
   ): ClerkResult<OAuthResult, ClerkErrorResponse> {
-    return reportingFailures { GoogleSignInService().signInWithGoogle(transferable) }
+    return reportingFailures {
+      GoogleSignInService().signInWithGoogle(transferable, unsafeMetadata)
+    }
   }
+
+  @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+  public suspend fun signInWithGoogleOneTap(
+    transferable: Boolean = true
+  ): ClerkResult<OAuthResult, ClerkErrorResponse> =
+    signInWithGoogleOneTap(transferable, unsafeMetadata = null)
 
   /**
    * Signs in with an ID token from an identity provider.
@@ -533,6 +556,8 @@ public class Auth internal constructor() {
    *
    * @param transferable Whether the flow may turn into a sign-up when the user has no Clerk account
    *   yet. Defaults to `true`.
+   * @param unsafeMetadata Custom metadata attached to the user if the flow transfers to a sign-up.
+   *   Clerk does not validate it, so it must not hold sensitive information.
    * @param block Builder block to configure the Enterprise SSO options.
    * @return A [ClerkResult] containing the [OAuthResult] on success, or a [ClerkErrorResponse] on
    *   failure.
@@ -544,6 +569,7 @@ public class Auth internal constructor() {
    */
   public suspend fun signInWithEnterpriseSso(
     transferable: Boolean = true,
+    unsafeMetadata: Map<String, Any>? = null,
     block: EnterpriseSsoBuilder.() -> Unit,
   ): ClerkResult<OAuthResult, ClerkErrorResponse> {
     val builder = EnterpriseSsoBuilder().apply(block)
@@ -556,10 +582,18 @@ public class Auth internal constructor() {
             enterpriseConnectionId = builder.enterpriseConnectionId,
           ),
           transferable = transferable,
+          unsafeMetadata = unsafeMetadata,
         )
       }
     }
   }
+
+  @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+  public suspend fun signInWithEnterpriseSso(
+    transferable: Boolean = true,
+    block: EnterpriseSsoBuilder.() -> Unit,
+  ): ClerkResult<OAuthResult, ClerkErrorResponse> =
+    signInWithEnterpriseSso(transferable = transferable, unsafeMetadata = null, block = block)
 
   @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
   public suspend fun signInWithEnterpriseSso(
