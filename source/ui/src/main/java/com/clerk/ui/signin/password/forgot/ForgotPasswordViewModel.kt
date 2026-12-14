@@ -30,6 +30,7 @@ internal class ForgotPasswordViewModel(
   fun signInWithProvider(
     provider: OAuthProvider,
     transferable: Boolean = true,
+    unsafeMetadata: Map<String, Any>? = null,
     signIn: SignIn? = Clerk.auth.currentSignIn,
   ) {
     _state.value = ResetPasswordViewState.Loading
@@ -38,7 +39,12 @@ internal class ForgotPasswordViewModel(
         withContext(Dispatchers.Main) { _state.value = ResetPasswordViewState.NotStarted }
         return@launch
       }
-      authenticateWithRedirect(signIn = signIn, provider = provider, transferable = transferable)
+      authenticateWithRedirect(
+          signIn = signIn,
+          provider = provider,
+          transferable = transferable,
+          unsafeMetadata = unsafeMetadata,
+        )
         .onSuccess {
           withContext(Dispatchers.Main) {
             _state.value =

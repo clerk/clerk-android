@@ -9,5 +9,14 @@ class ClerkRuleSetProvider : RuleSetProvider {
   override val ruleSetId: RuleSetId = RuleSetId("clerk")
 
   override fun instance(): RuleSet =
-    RuleSet(ruleSetId, listOf(::ClerkResultThrows, ::SwallowedCancellation))
+    RuleSet(
+      ruleSetId,
+      listOf(
+        ::ClerkResultThrows,
+        ::DroppedErrorCause,
+        ::EffectKeyMissing,
+        ::SensitiveValueInLog,
+        ::SwallowedCancellation,
+      ),
+    )
 }

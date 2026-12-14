@@ -49,6 +49,42 @@ describe('the clerk-android host build', () => {
       rmSync(work, { recursive: true, force: true });
     }
   });
+
+  it('copies a prebuilt APK from VERIFY_PREBUILT_APK without running gradlew', async () => {
+    const work = mkdtempSync(join(tmpdir(), 'verify-host-prebuilt-'));
+    const prebuilt = join(work, 'stored-e2e.apk');
+    writeFileSync(prebuilt, 'fake-apk-bytes');
+    const before = process.env.VERIFY_PREBUILT_APK;
+    process.env.VERIFY_PREBUILT_APK = prebuilt;
+    try {
+      const built = await host.build('android', 'android-0000' as BuildKey, join(work, 'out') as ScratchPath, () => {});
+      assert.equal(built.platform, 'android');
+      assert.equal(built.appId, 'com.clerk.e2e');
+      assert.ok(built.path !== null);
+      assert.equal(readFileSync(built.path, 'utf8'), 'fake-apk-bytes');
+    } finally {
+      if (before === undefined) delete process.env.VERIFY_PREBUILT_APK;
+      else process.env.VERIFY_PREBUILT_APK = before;
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it('fails with NOT_READY when VERIFY_PREBUILT_APK points to a missing file', async () => {
+    const work = mkdtempSync(join(tmpdir(), 'verify-host-prebuilt-missing-'));
+    const missing = join(work, 'does-not-exist.apk');
+    const before = process.env.VERIFY_PREBUILT_APK;
+    process.env.VERIFY_PREBUILT_APK = missing;
+    try {
+      await assert.rejects(
+        host.build('android', 'android-0000' as BuildKey, join(work, 'out') as ScratchPath, () => {}),
+        (error: VerifyFailure) => error.code === 'NOT_READY' && error.message.includes(missing),
+      );
+    } finally {
+      if (before === undefined) delete process.env.VERIFY_PREBUILT_APK;
+      else process.env.VERIFY_PREBUILT_APK = before;
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('the clerk-android host with a remote device', () => {

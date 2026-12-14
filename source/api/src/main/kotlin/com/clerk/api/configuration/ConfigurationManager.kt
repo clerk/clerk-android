@@ -380,7 +380,7 @@ internal class ConfigurationManager(
     if (!AppVersionSupport.status.value.isSupported) return
     try {
       if (Clerk.debugMode) {
-        ClerkLogger.d("Refreshing token for session: ${session.id}")
+        ClerkLogger.d("Refreshing the session token")
       }
       // Use async to avoid blocking the refresh loop
       async { session.fetchToken(GetTokenOptions(skipCache = false)) }

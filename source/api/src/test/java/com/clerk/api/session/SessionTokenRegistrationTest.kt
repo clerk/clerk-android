@@ -146,7 +146,7 @@ class SessionTokenRegistrationTest {
       {
         if (
           Thread.currentThread() == tasks.oldCaller.get() &&
-            firstArg<String>().startsWith("Fetching token for session")
+            firstArg<String>().startsWith("Fetching session token")
         ) {
           beforeRegistration.countDown()
           check(allowRegistration.await(5, TimeUnit.SECONDS))

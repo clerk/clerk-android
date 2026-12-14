@@ -56,6 +56,8 @@ internal object SSOService {
    *   user doesn't have an account. Defaults to `true`.
    * @param enterpriseConnectionId The enterprise connection to prepare Enterprise SSO with when
    *   more than one matches the email address.
+   * @param unsafeMetadata Custom metadata for the created user, sent only if the flow transfers to
+   *   a sign-up.
    * @return A [ClerkResult] containing the [OAuthResult] on success, or [ClerkErrorResponse] on
    *   failure
    */
@@ -67,6 +69,7 @@ internal object SSOService {
     legalAccepted: Boolean? = null,
     transferable: Boolean = true,
     enterpriseConnectionId: String? = null,
+    unsafeMetadata: Map<String, Any>? = null,
   ): ClerkResult<OAuthResult, ClerkErrorResponse> {
     RedirectCoordinator.supersedePending()
     val resolvedStrategy =
@@ -116,6 +119,7 @@ internal object SSOService {
                 externalVerificationRedirectUrl = externalUrl,
                 transferable = transferable,
                 legalAccepted = legalAccepted,
+                unsafeMetadata = unsafeMetadata,
               )
             } ?: missingExternalUrlFailure()
           }
@@ -167,7 +171,7 @@ internal object SSOService {
       identifier?.let { put("identifier", it) }
       emailAddress?.let { put("email_address", it) }
       legalAccepted?.let { put(LEGAL_ACCEPTED, it.toString()) }
-      unsafeMetadata?.let { put("unsafe_metadata", toUnsafeMetadataJsonString(it)) }
+      unsafeMetadata?.let { put(UNSAFE_METADATA, toUnsafeMetadataJsonString(it)) }
     }
 
     // FAPI reads enterprise_connection_id when updating a sign-up, not when creating one.
@@ -221,6 +225,7 @@ internal object SSOService {
     redirectFlow: RedirectFlow = RedirectFlow.SIGN_IN,
     signUp: SignUp? = null,
     legalAccepted: Boolean? = null,
+    unsafeMetadata: Map<String, Any>? = null,
   ): ClerkResult<OAuthResult, ClerkErrorResponse> {
     val context = Clerk.applicationContext?.get()
     val expectedState = RedirectState.expectedFor(externalVerificationRedirectUrl)
@@ -241,6 +246,7 @@ internal object SSOService {
               redirectFlow = redirectFlow,
               signUp = signUp,
               legalAccepted = legalAccepted,
+              unsafeMetadata = unsafeMetadata,
             ),
         )
     }
@@ -368,8 +374,11 @@ internal object SSOService {
   private suspend fun completeSignUpTransfer(
     pendingAuth: PendingRedirect.Sso
   ): ClerkResult<OAuthResult, ClerkErrorResponse> =
-    if (pendingAuth.transferable) handleSignUpTransfer(pendingAuth.legalAccepted)
-    else transferBlocked()
+    if (pendingAuth.transferable) {
+      handleSignUpTransfer(pendingAuth.legalAccepted, pendingAuth.unsafeMetadata)
+    } else {
+      transferBlocked()
+    }
 
   private suspend fun handleSignIn(nonce: String): ClerkResult<OAuthResult, ClerkErrorResponse> =
     requireNotNull(Clerk.auth.currentSignIn)
@@ -377,11 +386,13 @@ internal object SSOService {
       .signInToOAuthResult()
 
   /**
-   * FAPI rejects `legal_accepted` on sign-in creation with `form_param_unknown`, so a redirect
-   * sign-in holds the caller's consent and sends it here, on the sign-up the flow transfers into.
+   * FAPI rejects `legal_accepted` on sign-in creation with `form_param_unknown` and ignores
+   * `unsafe_metadata` there, so a redirect sign-in holds both and sends them here, on the sign-up
+   * the flow transfers into.
    */
   private suspend fun handleSignUpTransfer(
-    legalAccepted: Boolean?
+    legalAccepted: Boolean?,
+    unsafeMetadata: Map<String, Any>?,
   ): ClerkResult<OAuthResult, ClerkErrorResponse> {
     ClerkLogger.d("Handling sign-up transfer")
     return Clerk.auth
@@ -389,6 +400,7 @@ internal object SSOService {
         buildMap {
           put(Strategy.Transfer.value, "true")
           legalAccepted?.let { put(LEGAL_ACCEPTED, it.toString()) }
+          unsafeMetadata?.let { put(UNSAFE_METADATA, toUnsafeMetadataJsonString(it)) }
         }
       )
       .signUpToOAuthResult()
@@ -460,4 +472,5 @@ internal object SSOService {
   private const val EXTERNAL_ACCOUNT_VERIFICATION = "external_account"
   private const val ERROR_DESCRIPTION = "error_description"
   private const val LEGAL_ACCEPTED = "legal_accepted"
+  private const val UNSAFE_METADATA = "unsafe_metadata"
 }
