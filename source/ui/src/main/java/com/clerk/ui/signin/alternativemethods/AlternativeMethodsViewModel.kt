@@ -24,6 +24,7 @@ internal class AlternativeMethodsViewModel : ViewModel() {
   fun signInWithProvider(
     provider: OAuthProvider,
     transferable: Boolean = true,
+    unsafeMetadata: Map<String, Any>? = null,
     signIn: SignIn? = Clerk.auth.currentSignIn,
   ) {
     _state.value = AuthenticationViewState.Loading
@@ -32,7 +33,12 @@ internal class AlternativeMethodsViewModel : ViewModel() {
         _state.value = AuthenticationViewState.NotStarted
         return@launch
       }
-      authenticateWithRedirect(signIn = signIn, provider = provider, transferable = transferable)
+      authenticateWithRedirect(
+          signIn = signIn,
+          provider = provider,
+          transferable = transferable,
+          unsafeMetadata = unsafeMetadata,
+        )
         .onSuccess {
           _state.value =
             when (val outcome = it.outcome) {

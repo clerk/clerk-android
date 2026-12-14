@@ -200,12 +200,15 @@ private fun Factor.hasSameIdentityAs(other: Factor): Boolean {
  * @param legalAccepted Whether the user has accepted the instance's legal terms. A sign-in does not
  *   take it, so it is sent only if the flow transfers to a sign-up. Defaults to `null`, which sends
  *   nothing.
+ * @param unsafeMetadata Custom metadata attached to the user if the flow transfers to a sign-up.
+ *   Clerk does not validate it, so it must not hold sensitive information.
  * @return A [ClerkResult] containing the redirect authentication result on success, or a
  *   [ClerkErrorResponse] on failure.
  */
 public suspend fun SignIn.authenticateWithPreparedRedirect(
   transferable: Boolean = true,
   legalAccepted: Boolean? = null,
+  unsafeMetadata: Map<String, Any>? = null,
 ): ClerkResult<OAuthResult, ClerkErrorResponse> =
   Clerk.auth.reportingFailures {
     val externalVerificationRedirectUrl =
@@ -218,8 +221,16 @@ public suspend fun SignIn.authenticateWithPreparedRedirect(
       externalVerificationRedirectUrl = externalVerificationRedirectUrl,
       transferable = transferable,
       legalAccepted = legalAccepted,
+      unsafeMetadata = unsafeMetadata,
     )
   }
+
+@Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+public suspend fun SignIn.authenticateWithPreparedRedirect(
+  transferable: Boolean = true,
+  legalAccepted: Boolean? = null,
+): ClerkResult<OAuthResult, ClerkErrorResponse> =
+  authenticateWithPreparedRedirect(transferable, legalAccepted, unsafeMetadata = null)
 
 @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
 public suspend fun SignIn.authenticateWithPreparedRedirect(
@@ -243,6 +254,8 @@ public suspend fun SignIn.authenticateWithPreparedRedirect(
  * @param legalAccepted Whether the user has accepted the instance's legal terms. A sign-in does not
  *   take it, so it is sent only if the flow transfers to a sign-up. Defaults to `null`, which sends
  *   nothing.
+ * @param unsafeMetadata Custom metadata attached to the user if the flow transfers to a sign-up.
+ *   Clerk does not validate it, so it must not hold sensitive information.
  * @return A [ClerkResult] containing the redirect authentication result on success, or a
  *   [ClerkErrorResponse] on failure.
  */
@@ -251,12 +264,23 @@ public suspend fun SignIn.authenticateWithOAuth(
   transferable: Boolean = true,
   redirectUrl: String = RedirectConfiguration.DEFAULT_REDIRECT_URL,
   legalAccepted: Boolean? = null,
+  unsafeMetadata: Map<String, Any>? = null,
 ): ClerkResult<OAuthResult, ClerkErrorResponse> =
   authenticateWithRedirectFactor(
     SignIn.PrepareFirstFactorParams.OAuth(strategy = provider.strategy, redirectUrl = redirectUrl),
     transferable,
     legalAccepted,
+    unsafeMetadata,
   )
+
+@Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+public suspend fun SignIn.authenticateWithOAuth(
+  provider: OAuthProvider,
+  transferable: Boolean = true,
+  redirectUrl: String = RedirectConfiguration.DEFAULT_REDIRECT_URL,
+  legalAccepted: Boolean? = null,
+): ClerkResult<OAuthResult, ClerkErrorResponse> =
+  authenticateWithOAuth(provider, transferable, redirectUrl, legalAccepted, unsafeMetadata = null)
 
 @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
 public suspend fun SignIn.authenticateWithOAuth(
@@ -283,6 +307,8 @@ public suspend fun SignIn.authenticateWithOAuth(
  * @param legalAccepted Whether the user has accepted the instance's legal terms. A sign-in does not
  *   take it, so it is sent only if the flow transfers to a sign-up. Defaults to `null`, which sends
  *   nothing.
+ * @param unsafeMetadata Custom metadata attached to the user if the flow transfers to a sign-up.
+ *   Clerk does not validate it, so it must not hold sensitive information.
  * @return A [ClerkResult] containing the redirect authentication result on success, or a
  *   [ClerkErrorResponse] on failure.
  */
@@ -291,6 +317,7 @@ public suspend fun SignIn.authenticateWithEnterpriseSso(
   redirectUrl: String = RedirectConfiguration.DEFAULT_REDIRECT_URL,
   enterpriseConnectionId: String? = null,
   legalAccepted: Boolean? = null,
+  unsafeMetadata: Map<String, Any>? = null,
 ): ClerkResult<OAuthResult, ClerkErrorResponse> =
   authenticateWithRedirectFactor(
     SignIn.PrepareFirstFactorParams.EnterpriseSSO(
@@ -299,6 +326,22 @@ public suspend fun SignIn.authenticateWithEnterpriseSso(
     ),
     transferable,
     legalAccepted,
+    unsafeMetadata,
+  )
+
+@Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+public suspend fun SignIn.authenticateWithEnterpriseSso(
+  transferable: Boolean = true,
+  redirectUrl: String = RedirectConfiguration.DEFAULT_REDIRECT_URL,
+  enterpriseConnectionId: String? = null,
+  legalAccepted: Boolean? = null,
+): ClerkResult<OAuthResult, ClerkErrorResponse> =
+  authenticateWithEnterpriseSso(
+    transferable,
+    redirectUrl,
+    enterpriseConnectionId,
+    legalAccepted,
+    unsafeMetadata = null,
   )
 
 @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
@@ -312,12 +355,13 @@ private suspend fun SignIn.authenticateWithRedirectFactor(
   params: SignIn.PrepareFirstFactorParams,
   transferable: Boolean,
   legalAccepted: Boolean?,
+  unsafeMetadata: Map<String, Any>?,
 ): ClerkResult<OAuthResult, ClerkErrorResponse> =
   Clerk.auth.reportingFailures {
     when (val prepared = prepareFirstFactorImpl(params)) {
       is ClerkResult.Failure -> prepared
       is ClerkResult.Success ->
-        prepared.value.authenticateWithPreparedRedirect(transferable, legalAccepted)
+        prepared.value.authenticateWithPreparedRedirect(transferable, legalAccepted, unsafeMetadata)
     }
   }
 
