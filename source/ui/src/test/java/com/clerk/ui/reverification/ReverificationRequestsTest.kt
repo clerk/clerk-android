@@ -334,6 +334,74 @@ class ReverificationRequestsTest : ReverificationViewModelTestBase() {
   }
 
   @Test
+  fun aCodeCorrectedDuringAnIncorrectCheckIsCheckedNext() = runTest {
+    val firstCheck = CompletableDeferred<Unit>()
+    val viewModel = startedViewModel()
+    coEvery { session.verifyWithEmailCode("111111") } coAnswers
+      {
+        firstCheck.await()
+        failure("form_code_incorrect")
+      }
+    coEvery { session.verifyWithEmailCode("424242") } returns needsSecondFactor
+    advanceUntilIdle()
+    val emailScreen = viewModel.screen()
+
+    emailScreen.updateCode("111111")
+    advanceUntilIdle()
+    emailScreen.updateCode("424242")
+    firstCheck.complete(Unit)
+    advanceUntilIdle()
+
+    coVerify(exactly = 1) { session.verifyWithEmailCode("424242") }
+    assertEquals(VerificationUiState.Verified, emailScreen.state.value.codeState)
+  }
+
+  @Test
+  fun aCodeEditedDuringASuccessfulCheckIsNotSent() = runTest {
+    val firstCheck = CompletableDeferred<Unit>()
+    val viewModel = startedViewModel()
+    coEvery { session.verifyWithEmailCode("424242") } coAnswers
+      {
+        firstCheck.await()
+        needsSecondFactor
+      }
+    advanceUntilIdle()
+    val emailScreen = viewModel.screen()
+
+    emailScreen.updateCode("424242")
+    advanceUntilIdle()
+    emailScreen.updateCode("111111")
+    firstCheck.complete(Unit)
+    advanceUntilIdle()
+
+    coVerify(exactly = 0) { session.verifyWithEmailCode("111111") }
+    assertEquals(VerificationUiState.Verified, emailScreen.state.value.codeState)
+  }
+
+  @Test
+  fun aCodeShortenedDuringAnIncorrectCheckIsNotSent() = runTest {
+    val firstCheck = CompletableDeferred<Unit>()
+    val viewModel = startedViewModel()
+    coEvery { session.verifyWithEmailCode(any()) } coAnswers
+      {
+        firstCheck.await()
+        failure("form_code_incorrect")
+      }
+    advanceUntilIdle()
+    val emailScreen = viewModel.screen()
+
+    emailScreen.updateCode("111111")
+    advanceUntilIdle()
+    emailScreen.updateCode("424242")
+    emailScreen.updateCode("42424")
+    firstCheck.complete(Unit)
+    advanceUntilIdle()
+
+    coVerify(exactly = 1) { session.verifyWithEmailCode(any()) }
+    assertEquals(VerificationUiState.IncorrectCode, emailScreen.state.value.codeState)
+  }
+
+  @Test
   fun aCodeIsSentOncePerFactorUntilTheUserAsksAgain() = runTest {
     val viewModel = startedViewModel()
     coEvery { session.sendEmailCode(any()) } returns sent
