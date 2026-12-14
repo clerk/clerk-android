@@ -55,6 +55,7 @@ internal class ReverificationFactorViewModel(
 
   private var attemptedAutomatically = false
   private var latestCodeCheck = 0
+  private var codeTypedDuringCheck: String? = null
 
   fun updateInput(value: String) {
     _state.update { it.copy(input = value, fieldError = null, passwordResetReason = null) }
@@ -143,13 +144,23 @@ internal class ReverificationFactorViewModel(
     flow.sendCode(factor, stage, entryId)
   }
 
+  fun updateCode(code: String) {
+    if (_state.value.codeState == VerificationUiState.IncorrectCode) resetCodeState()
+    if (code.length == CODE_LENGTH) verifyCode(code) else codeTypedDuringCheck = null
+  }
+
   fun resetCodeState() {
     latestCodeCheck++
+    codeTypedDuringCheck = null
     _state.update { it.copy(codeState = VerificationUiState.Idle) }
   }
 
   fun verifyCode(code: String) {
-    if (_state.value.codeState == VerificationUiState.Verifying) return
+    if (_state.value.codeState == VerificationUiState.Verifying) {
+      codeTypedDuringCheck = code
+      return
+    }
+    codeTypedDuringCheck = null
     val check = ++latestCodeCheck
     _state.update { it.copy(codeState = VerificationUiState.Verifying) }
     val newPassword = flow.state.value.newPassword
@@ -172,7 +183,7 @@ internal class ReverificationFactorViewModel(
         null -> resetCodeState()
         is ClerkResult.Success ->
           _state.update { it.copy(codeState = VerificationUiState.Verified) }
-        is ClerkResult.Failure -> onCodeFailure(result)
+        is ClerkResult.Failure -> onCodeFailure(result, code)
       }
     }
   }
@@ -185,9 +196,14 @@ internal class ReverificationFactorViewModel(
   private val ClerkResult.Failure<ClerkErrorResponse>.rejectsNewPassword: Boolean
     get() = factor.isResetPasswordFactor && paramName == "password"
 
-  private fun onCodeFailure(failure: ClerkResult.Failure<ClerkErrorResponse>) {
+  private fun onCodeFailure(failure: ClerkResult.Failure<ClerkErrorResponse>, code: String) {
+    val correctedCode = codeTypedDuringCheck?.takeIf { it != code }
     when {
       failure.rejectsNewPassword -> resetCodeState()
+      failure.isIncorrectCode && correctedCode != null -> {
+        resetCodeState()
+        verifyCode(correctedCode)
+      }
       failure.isIncorrectCode ->
         _state.update { it.copy(codeState = VerificationUiState.IncorrectCode) }
       else -> {
@@ -232,3 +248,5 @@ private val ClerkResult.Failure<ClerkErrorResponse>.paramName: String?
     (error?.errors?.firstOrNull()?.meta?.get("param_name") as? JsonPrimitive)
       ?.takeIf { it.isString }
       ?.content
+
+private const val CODE_LENGTH = 6

@@ -24,7 +24,6 @@ import com.clerk.api.session.SessionVerification
 import com.clerk.telemetry.TelemetryEvents
 import com.clerk.telemetry.telemetryPayload
 import com.clerk.ui.R
-import com.clerk.ui.auth.VerificationUiState
 import com.clerk.ui.clerkTestTagsAsResourceIds
 import com.clerk.ui.core.composition.LocalTelemetryCollector
 import com.clerk.ui.core.composition.TelemetryProvider
@@ -259,10 +258,7 @@ private fun FactorView(
         factor = factor,
         codeState = state.codeState,
         savesNewPassword = factor.isResetPasswordFactor && flow.callerChoseNewPassword,
-        onCodeChange = { code ->
-          if (state.codeState == VerificationUiState.IncorrectCode) screen.resetCodeState()
-          if (code.length == CODE_LENGTH) screen.verifyCode(code)
-        },
+        onCodeChange = screen::updateCode,
         onResend = screen::resendCode,
         onUseAnotherMethod = onUseAnotherMethod,
       )
@@ -298,5 +294,3 @@ private fun PasswordFactorView(
     savesNewPasswordWith = resetFactor?.takeIf { flowState.resetsWithCallersPassword },
   )
 }
-
-private const val CODE_LENGTH = 6
