@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
@@ -62,11 +63,12 @@ internal fun UserProfileMfaAddTotpViewImpl(
 
   val collectedState by viewModel.state.collectAsStateWithLifecycle()
   val state = previewState ?: collectedState
+  val currentOnDismiss by rememberUpdatedState(onDismiss)
   LaunchedEffect(viewModel) { viewModel.createTotpIfIdle() }
   LaunchedEffect(state) {
     if (state == UserProfileMfaTotpViewModel.State.Cancelled) {
       viewModel.acknowledgeCancellation()
-      onDismiss()
+      currentOnDismiss()
     }
   }
   Column(modifier = Modifier.fillMaxWidth().then(modifier)) {
