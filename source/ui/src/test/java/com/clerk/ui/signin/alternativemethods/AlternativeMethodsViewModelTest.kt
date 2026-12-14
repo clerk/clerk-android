@@ -38,7 +38,7 @@ class AlternativeMethodsViewModelTest {
   @Test
   fun `OAuth cancellation leaves alternative methods idle`() = runTest {
     val signIn = SignIn(id = "sign_in_existing", status = SignIn.Status.NEEDS_FIRST_FACTOR)
-    coEvery { authenticateWithRedirect(signIn, OAuthProvider.GITHUB, true) } returns
+    coEvery { authenticateWithRedirect(signIn, OAuthProvider.GITHUB, true, null) } returns
       ClerkResult.unknownFailure(ssoCancellation())
     val viewModel = AlternativeMethodsViewModel()
 
@@ -51,7 +51,7 @@ class AlternativeMethodsViewModelTest {
   @Test
   fun `OAuth result without sign in or sign up reports an error instead of crashing`() = runTest {
     val signIn = SignIn(id = "sign_in_existing", status = SignIn.Status.NEEDS_FIRST_FACTOR)
-    coEvery { authenticateWithRedirect(signIn, OAuthProvider.GITHUB, true) } returns
+    coEvery { authenticateWithRedirect(signIn, OAuthProvider.GITHUB, true, null) } returns
       ClerkResult.success(OAuthResult())
     val viewModel = AlternativeMethodsViewModel()
 
@@ -69,7 +69,7 @@ class AlternativeMethodsViewModelTest {
     advanceUntilIdle()
 
     assertEquals(AuthenticationViewState.NotStarted, viewModel.state.value)
-    coVerify(exactly = 0) { authenticateWithRedirect(any(), any(), any()) }
+    coVerify(exactly = 0) { authenticateWithRedirect(any(), any(), any(), any()) }
   }
 
   private fun ssoCancellation(): Throwable =
