@@ -8,14 +8,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -43,17 +41,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import coil3.compose.SubcomposeAsyncImage
 import com.clerk.ui.ClerkTestTags
 import com.clerk.ui.R
+import com.clerk.ui.core.button.PillActionButton
 import com.clerk.ui.core.button.standard.ClerkButton
 import com.clerk.ui.core.dimens.dp1
 import com.clerk.ui.core.dimens.dp12
-import com.clerk.ui.core.dimens.dp14
 import com.clerk.ui.core.dimens.dp16
-import com.clerk.ui.core.dimens.dp2
 import com.clerk.ui.core.dimens.dp24
 import com.clerk.ui.core.dimens.dp48
-import com.clerk.ui.core.dimens.dp8
 import com.clerk.ui.core.dimens.dp96
-import com.clerk.ui.core.extensions.withMediumWeight
 import com.clerk.ui.core.input.ClerkTextField
 import com.clerk.ui.sessiontask.organization.createOrganizationSlug
 import com.clerk.ui.sessiontask.organization.isValidOrganizationSlug
@@ -334,34 +329,6 @@ private fun OrganizationFormFields(
             autoCorrectEnabled = false,
             keyboardType = KeyboardType.Ascii,
           ),
-      )
-    }
-  }
-}
-
-@Composable
-private fun PillActionButton(text: String, isEnabled: Boolean, onClick: () -> Unit) {
-  Surface(
-    modifier = Modifier.clickable(enabled = isEnabled, onClick = onClick),
-    shape = ClerkMaterialTheme.shape,
-    color = ClerkMaterialTheme.colors.background,
-    border = BorderStroke(dp1, ClerkMaterialTheme.computedColors.buttonBorder),
-    shadowElevation = dp2,
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = dp14, vertical = dp8),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(dp8),
-    ) {
-      Text(
-        text = text,
-        style = ClerkMaterialTheme.typography.bodySmall.withMediumWeight(),
-        color =
-          if (isEnabled) {
-            ClerkMaterialTheme.colors.foreground
-          } else {
-            ClerkMaterialTheme.colors.mutedForeground
-          },
       )
     }
   }

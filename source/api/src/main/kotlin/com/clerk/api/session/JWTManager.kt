@@ -33,8 +33,8 @@ internal fun JWTManager.factorVerificationAgeClaim(jwt: String): List<Int>? {
   return try {
     val claim = createFromString(jwt).getClaim("fva")
     val values =
-      claim.asList(Integer::class.java)?.map { it.toInt() }
-        ?: claim.asList(java.lang.Long::class.java)?.map { it.toInt() }
+      claim.asList(Int::class.javaObjectType)
+        ?: claim.asList(Long::class.javaObjectType)?.map { it.toInt() }
     values?.takeIf { it.size == 2 }
   } catch (_: Exception) {
     null

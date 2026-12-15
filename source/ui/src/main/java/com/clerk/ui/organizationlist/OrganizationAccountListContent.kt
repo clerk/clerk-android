@@ -37,12 +37,9 @@ import com.clerk.ui.R
 import com.clerk.ui.core.avatar.AvatarSize
 import com.clerk.ui.core.avatar.AvatarType
 import com.clerk.ui.core.avatar.AvatarView
-import com.clerk.ui.core.button.standard.ClerkButton
-import com.clerk.ui.core.button.standard.ClerkButtonConfiguration
-import com.clerk.ui.core.button.standard.ClerkButtonDefaults
+import com.clerk.ui.core.button.PillActionButton
 import com.clerk.ui.core.dimens.dp1
 import com.clerk.ui.core.dimens.dp12
-import com.clerk.ui.core.dimens.dp14
 import com.clerk.ui.core.dimens.dp16
 import com.clerk.ui.core.dimens.dp18
 import com.clerk.ui.core.dimens.dp2
@@ -55,6 +52,7 @@ import com.clerk.ui.core.extensions.withMediumWeight
 import com.clerk.ui.core.footer.SecuredByClerkView
 import com.clerk.ui.core.header.HeaderTextView
 import com.clerk.ui.core.header.HeaderType
+import com.clerk.ui.core.list.LoadMoreButton
 import com.clerk.ui.theme.ClerkMaterialTheme
 
 internal data class OrganizationAccountListHeader(val title: String, val subtitle: String?)
@@ -486,56 +484,6 @@ private fun OrganizationAccountAvatar(
       }
     }
   }
-}
-
-@Composable
-internal fun PillActionButton(
-  text: String,
-  modifier: Modifier = Modifier,
-  isLoading: Boolean = false,
-  onClick: () -> Unit,
-) {
-  Surface(
-    modifier = modifier.clickable(enabled = !isLoading, onClick = onClick),
-    shape = ClerkMaterialTheme.shape,
-    color = ClerkMaterialTheme.colors.background,
-    border = BorderStroke(dp1, ClerkMaterialTheme.computedColors.buttonBorder),
-    shadowElevation = dp2,
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = dp14, vertical = dp8),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(dp8),
-    ) {
-      if (isLoading) {
-        CircularProgressIndicator(modifier = Modifier.size(dp14), strokeWidth = dp2)
-      }
-      Text(
-        text = text,
-        style = ClerkMaterialTheme.typography.bodySmall.withMediumWeight(),
-        color = ClerkMaterialTheme.colors.foreground,
-      )
-    }
-  }
-}
-
-@Composable
-private fun LoadMoreButton(
-  isLoading: Boolean,
-  onClick: () -> Unit,
-  text: String = stringResource(R.string.load_more),
-) {
-  ClerkButton(
-    modifier = Modifier.fillMaxWidth(),
-    text = text,
-    isLoading = isLoading,
-    onClick = onClick,
-    configuration =
-      ClerkButtonDefaults.configuration(
-        style = ClerkButtonConfiguration.ButtonStyle.Secondary,
-        emphasis = ClerkButtonConfiguration.Emphasis.High,
-      ),
-  )
 }
 
 private fun User.displayName(): String {

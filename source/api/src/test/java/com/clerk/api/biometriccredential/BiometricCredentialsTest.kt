@@ -33,6 +33,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -51,6 +52,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class BiometricCredentialsTest {
 
@@ -500,8 +502,8 @@ class BiometricCredentialsTest {
     override fun encrypt(plaintext: String): String =
       Base64.encodeToString(plaintext.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
 
-    override fun decrypt(encrypted: String): String =
-      String(Base64.decode(encrypted, Base64.NO_WRAP), Charsets.UTF_8)
+    override fun decrypt(ciphertext: String): String =
+      String(Base64.decode(ciphertext, Base64.NO_WRAP), Charsets.UTF_8)
   }
 
   private companion object {

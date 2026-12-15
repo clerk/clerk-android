@@ -155,7 +155,7 @@ public suspend fun PhoneNumber.delete(): ClerkResult<DeletedObject, ClerkErrorRe
  * phone number is reserved for 2FA. When a phone number is reserved for 2FA, it can only be used
  * for authentication challenges and not as a primary authentication method.
  *
- * @param reserved `true` to reserve the phone number for 2FA, `false` otherwise.
+ * @param reservedForSecondFactor `true` to reserve the phone number for 2FA, `false` otherwise.
  * @return A [ClerkResult] containing the updated [PhoneNumber] on success, or a
  *   [ClerkErrorResponse] on failure
  */

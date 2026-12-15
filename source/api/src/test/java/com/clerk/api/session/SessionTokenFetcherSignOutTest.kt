@@ -196,6 +196,47 @@ class SessionTokenFetcherSignOutTest {
   }
 
   @Test
+  fun `getToken removes a revoked session that is not the active one`() = runTest {
+    val activeSession = mockk<Session>(relaxed = true)
+    every { activeSession.id } returns "session_active"
+    every { activeSession.status } returns Session.SessionStatus.ACTIVE
+    val clientFlow =
+      MutableStateFlow<Client?>(
+        Client(
+          sessions = listOf(activeSession, mockSession),
+          lastActiveSessionId = "session_active",
+        )
+      )
+    every { Clerk.session } returns activeSession
+    every { Clerk.clientFlow } returns clientFlow
+    every { Clerk.removeInvalidatedSession("session_123") } answers
+      {
+        clientFlow.value =
+          Client(sessions = listOf(activeSession), lastActiveSessionId = "session_active")
+      }
+    coEvery { SessionTokensCache.getToken(any()) } returns null
+    coEvery { mockClerkApiService.tokens("session_123") } returns
+      ClerkResult.httpFailure(
+        code = 401,
+        error =
+          ClerkErrorResponse(
+            errors = listOf(Error(code = "session_revoked", message = "Session revoked"))
+          ),
+      )
+
+    val revoked = sessionTokenFetcher.getTokenResult(mockSession)
+    val afterRemoval = sessionTokenFetcher.getTokenResult(mockSession)
+
+    assertEquals("session_revoked", (revoked as ClerkResult.Failure).error?.errors?.single()?.code)
+    verify(exactly = 1) { Clerk.removeInvalidatedSession("session_123") }
+    assertEquals(
+      SessionTokenFetcher.TOKEN_REQUEST_SUPERSEDED_ERROR_CODE,
+      (afterRemoval as ClerkResult.Failure).error?.errors?.single()?.code,
+    )
+    coVerify(exactly = 1) { mockClerkApiService.tokens("session_123") }
+  }
+
+  @Test
   fun `getToken clears local session state without holding the token runtime lock`() = runTest {
     val error = Error(code = "session_revoked", message = "Session revoked")
     val errorResponse = ClerkErrorResponse(errors = listOf(error), clerkTraceId = "trace_unauth")

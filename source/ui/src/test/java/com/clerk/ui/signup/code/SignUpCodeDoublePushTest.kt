@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.clerk.api.Clerk
 import com.clerk.api.Constants
 import com.clerk.api.auth.Auth
+import com.clerk.api.auth.types.Strategy
 import com.clerk.api.network.model.verification.Verification
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.signup.SignUp
@@ -113,7 +114,7 @@ class SignUpCodeDoublePushTest {
           "email_address" to
             Verification(
               status = Verification.Status.UNVERIFIED,
-              strategy = Constants.Strategy.EMAIL_CODE,
+              strategy = Strategy.EmailCode.value,
             )
         ),
       emailAddress = "sam@clerk.dev",
@@ -133,7 +134,7 @@ class SignUpCodeDoublePushTest {
           "phone_number" to
             Verification(
               status = Verification.Status.UNVERIFIED,
-              strategy = Constants.Strategy.PHONE_CODE,
+              strategy = Strategy.PhoneCode.value,
             )
         ),
       phoneNumber = "+15555550100",

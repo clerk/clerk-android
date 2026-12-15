@@ -190,7 +190,7 @@ public object BiometricCredentials {
           performEnrollment(localKey, appIdentifier, name, promptTitle, promptSubtitle)
         }
       } catch (e: CancellationException) {
-        runCatching { keyManager.deleteKey(localKey.localKeyId) }
+        deleteKeyIgnoringFailure(localKey.localKeyId)
         throw e
       }
     return when (enrollmentResult) {
@@ -561,9 +561,9 @@ public object BiometricCredentials {
       null
     } catch (e: CancellationException) {
       withContext(NonCancellable) {
-        runCatching { ClerkApi.biometricCredential.revoke(biometricCredential.id) }
-        runCatching { onStorage { credentialStore.delete(biometricCredential.id) } }
-        runCatching { keyManager.deleteKey(localKey.localKeyId) }
+        cleaningUpIgnoringFailure { ClerkApi.biometricCredential.revoke(biometricCredential.id) }
+        cleaningUpIgnoringFailure { onStorage { credentialStore.delete(biometricCredential.id) } }
+        deleteKeyIgnoringFailure(localKey.localKeyId)
       }
       throw e
     } catch (e: Exception) {
@@ -739,7 +739,17 @@ public object BiometricCredentials {
   private suspend fun <T> onStorage(block: () -> T): T = withContext(storageDispatcher) { block() }
 
   private fun deleteKeyIgnoringFailure(localKeyId: String) {
-    runCatching { keyManager.deleteKey(localKeyId) }
+    ignoringFailure { keyManager.deleteKey(localKeyId) }
+  }
+
+  private suspend fun cleaningUpIgnoringFailure(block: suspend () -> Unit) {
+    try {
+      block()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      ClerkLogger.d("Ignored a biometric credential clean-up failure: ${e.message}")
+    }
   }
 
   private fun deleteLocalCredential(
@@ -847,3 +857,11 @@ public object BiometricCredentials {
 
 internal val Session.SessionStatus.allowsBiometricCredentialEnrollment: Boolean
   get() = this == Session.SessionStatus.ACTIVE || this == Session.SessionStatus.PENDING
+
+internal fun ignoringFailure(block: () -> Unit) {
+  try {
+    block()
+  } catch (e: Exception) {
+    ClerkLogger.d("Ignored a biometric credential housekeeping failure: ${e.message}")
+  }
+}

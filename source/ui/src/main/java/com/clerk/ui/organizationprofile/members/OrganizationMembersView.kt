@@ -28,7 +28,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -76,7 +75,6 @@ import com.clerk.ui.core.dimens.dp1
 import com.clerk.ui.core.dimens.dp12
 import com.clerk.ui.core.dimens.dp16
 import com.clerk.ui.core.dimens.dp18
-import com.clerk.ui.core.dimens.dp2
 import com.clerk.ui.core.dimens.dp24
 import com.clerk.ui.core.dimens.dp36
 import com.clerk.ui.core.dimens.dp4
@@ -85,6 +83,10 @@ import com.clerk.ui.core.dimens.dp6
 import com.clerk.ui.core.dimens.dp8
 import com.clerk.ui.core.extensions.withMediumWeight
 import com.clerk.ui.core.input.ClerkTextField
+import com.clerk.ui.core.list.ListCard
+import com.clerk.ui.core.list.ListEmptyState
+import com.clerk.ui.core.list.ListLoadingState
+import com.clerk.ui.core.list.LoadMoreButton
 import com.clerk.ui.core.menu.DropDownItem
 import com.clerk.ui.core.menu.ItemMoreMenu
 import com.clerk.ui.core.scaffold.ClerkThemedProfileScaffold
@@ -184,7 +186,7 @@ internal fun OrganizationMembersContent(
     val selectedTab = state.selectedTab ?: state.availableTabs.firstOrNull()
 
     if (!state.isLoadingInitial && state.availableTabs.isEmpty()) {
-      item { EmptyState(text = stringResource(R.string.no_members_sections_available)) }
+      item { MembersListEmptyState(text = stringResource(R.string.no_members_sections_available)) }
       return@LazyColumn
     }
 
@@ -194,7 +196,7 @@ internal fun OrganizationMembersContent(
 
     if (state.isLoadingInitial || state.isSearchingMembers) {
       item {
-        LoadingState(
+        ListLoadingState(
           modifier = Modifier.fillMaxWidth().fillParentMaxHeight(EMPTY_STATE_HEIGHT_FRACTION)
         )
       }
@@ -206,7 +208,10 @@ internal fun OrganizationMembersContent(
         membersTab(state = state, viewerMembership = viewerMembership, actions = actions)
       OrganizationMembersTab.Invitations -> invitationsTab(state = state, actions = actions)
       OrganizationMembersTab.Requests -> requestsTab(state = state, actions = actions)
-      null -> item { EmptyState(text = stringResource(R.string.no_members_sections_available)) }
+      null ->
+        item {
+          MembersListEmptyState(text = stringResource(R.string.no_members_sections_available))
+        }
     }
   }
 }
@@ -271,7 +276,7 @@ private fun LazyListScope.membersTab(
           description = stringResource(R.string.no_members_search_results_description),
         )
       } else {
-        EmptyState(text = stringResource(R.string.no_members_found))
+        MembersListEmptyState(text = stringResource(R.string.no_members_found))
       }
     }
   } else {
@@ -793,32 +798,8 @@ private fun MemberRoleMenu(
 @Composable private fun menuItemTextStyle() = ClerkMaterialTheme.typography.bodyLarge
 
 @Composable
-private fun LoadMoreButton(isLoading: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-  ClerkButton(
-    modifier = modifier.fillMaxWidth(),
-    text = stringResource(R.string.load_more),
-    isLoading = isLoading,
-    configuration =
-      ClerkButtonDefaults.configuration(style = ClerkButtonConfiguration.ButtonStyle.Secondary),
-    onClick = onClick,
-  )
-}
-
-@Composable
-private fun LoadingState(modifier: Modifier = Modifier) {
-  Box(modifier = modifier.fillMaxWidth().padding(dp24), contentAlignment = Alignment.Center) {
-    CircularProgressIndicator()
-  }
-}
-
-@Composable
-private fun EmptyState(text: String) {
-  Text(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = dp18, vertical = dp24),
-    text = text,
-    style = ClerkMaterialTheme.typography.bodyMedium,
-    color = ClerkMaterialTheme.colors.mutedForeground,
-  )
+private fun MembersListEmptyState(text: String) {
+  ListEmptyState(text = text, contentPadding = PaddingValues(horizontal = dp18, vertical = dp24))
 }
 
 @Composable
@@ -886,21 +867,6 @@ private fun NoticeText(text: String, modifier: Modifier = Modifier) {
       style = ClerkMaterialTheme.typography.bodySmall,
       color = ClerkMaterialTheme.colors.warning,
     )
-  }
-}
-
-@Composable
-private fun ListCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  Surface(
-    modifier = modifier.fillMaxWidth(),
-    shape = ClerkMaterialTheme.shape,
-    color = ClerkMaterialTheme.colors.background,
-    border = BorderStroke(dp1, ClerkMaterialTheme.computedColors.border),
-    shadowElevation = dp2,
-  ) {
-    Column(modifier = Modifier.padding(dp16), verticalArrangement = Arrangement.spacedBy(dp12)) {
-      content()
-    }
   }
 }
 

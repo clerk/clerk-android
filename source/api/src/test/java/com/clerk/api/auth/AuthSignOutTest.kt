@@ -8,6 +8,7 @@ import com.clerk.api.network.api.SessionApi
 import com.clerk.api.network.middleware.ManualClientSyncRequest
 import com.clerk.api.network.model.client.Client
 import com.clerk.api.network.model.error.ClerkErrorResponse
+import com.clerk.api.network.model.token.TokenResource
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.restorecredentials.RestoreCredentials
 import com.clerk.api.session.Session
@@ -218,6 +219,46 @@ class AuthSignOutTest {
       assertEquals(listOf(activeSession, pendingSession), Clerk.client.sessions)
       coVerify(exactly = 1) { mockSessionApi.removeSession(pendingSession.id) }
       coVerify(exactly = 0) { mockSessionApi.deleteSessions(any()) }
+    }
+
+  @Test
+  fun `signOut with session ID refuses tokens for that session before its removal is published`() =
+    runTest {
+      val firstSession = testSession("sess_1")
+      val secondSession = testSession("sess_2")
+      Clerk.updateClient(
+        Client(
+          id = "client_123",
+          sessions = listOf(firstSession, secondSession),
+          lastActiveSessionId = firstSession.id,
+        )
+      )
+      var tokenAfterPiggybackedClient: ClerkResult<TokenResource, ClerkErrorResponse>? = null
+      coEvery { mockSessionApi.removeSession(secondSession.id) } coAnswers
+        {
+          Clerk.applyClientResponse(
+            Client(
+              id = "client_123",
+              sessions = listOf(firstSession),
+              lastActiveSessionId = firstSession.id,
+            ),
+            order = null,
+          )
+          tokenAfterPiggybackedClient = SessionTokenFetcher.shared.getTokenResult(secondSession)
+          ClerkResult.success(secondSession)
+        }
+      coEvery { mockClientApi.get(any()) } returns
+        ClerkResult.apiFailure(ClerkErrorResponse(errors = emptyList()))
+
+      val result = Auth().signOut(sessionId = secondSession.id)
+
+      assertTrue(result is ClerkResult.Success)
+      assertEquals(
+        SessionTokenFetcher.TOKEN_REQUEST_SUPERSEDED_ERROR_CODE,
+        (tokenAfterPiggybackedClient as ClerkResult.Failure).error?.errors?.single()?.code,
+      )
+      assertEquals(listOf(firstSession), Clerk.client.sessions)
+      coVerify(exactly = 1) { mockSessionApi.removeSession(secondSession.id) }
     }
 
   private fun testSession(

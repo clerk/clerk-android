@@ -264,7 +264,7 @@ public object RestoreCredentials {
       )
     }
     var progress = CreationProgress.NONE
-    val forgetUser = {
+    fun forgetUser() {
       RestoreCredentialStore.update {
         when (progress) {
           CreationProgress.NONE -> it.copy(deviceKeyUserId = previousOwnerId)

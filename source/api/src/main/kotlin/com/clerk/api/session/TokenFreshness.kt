@@ -156,7 +156,7 @@ internal object TokenFreshness {
     }
 }
 
-private fun JWT.originIssuedAt(): Long? = header["oiat"]?.toLongOrNull()
+private fun JWT.originIssuedAt(): Long? = getHeaderClaim("oiat").asLong()
 
 private fun JWT.organizationId(): String? =
   getClaim("org_id").asString()

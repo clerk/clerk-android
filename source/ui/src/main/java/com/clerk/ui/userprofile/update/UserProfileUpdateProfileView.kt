@@ -1,8 +1,6 @@
 package com.clerk.ui.userprofile.update
 
-import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Bitmap.CompressFormat
 import android.net.Uri
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -43,8 +41,6 @@ import com.clerk.ui.core.scaffold.ClerkThemedProfileScaffold
 import com.clerk.ui.core.spacers.Spacers
 import com.clerk.ui.theme.ClerkMaterialTheme
 import com.clerk.ui.userprofile.LocalUserProfileState
-import java.io.File
-import java.io.FileOutputStream
 
 @Composable
 internal fun UserProfileUpdateProfileView(modifier: Modifier = Modifier) {
@@ -72,8 +68,9 @@ private fun UserProfileUpdateProfileViewImpl(
 
   val (takePhotoLauncher, pickPhotoLauncher) =
     createLaunchers(
-      context,
-      onUploadProfileImage = viewModel::uploadProfileImage,
+      onUploadProfileImageBitmap = { bitmap ->
+        viewModel.uploadProfileImage(bitmap, context.cacheDir)
+      },
       onUploadProfileImageUri = { uri ->
         viewModel.uploadProfileImage(context.contentResolver, context.cacheDir, uri)
       },
@@ -128,8 +125,7 @@ private fun errorMessage(state: UpdateProfileViewModel.State): String? =
 
 @Composable
 private fun createLaunchers(
-  context: Context,
-  onUploadProfileImage: (File) -> Unit,
+  onUploadProfileImageBitmap: (Bitmap) -> Unit,
   onUploadProfileImageUri: (Uri) -> Unit,
 ): Pair<
   ManagedActivityResultLauncher<Void?, Bitmap?>,
@@ -138,8 +134,7 @@ private fun createLaunchers(
   val takePhotoLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
       if (bitmap != null) {
-        val file = createImageFileFromBitmap(context.cacheDir.absolutePath, bitmap)
-        onUploadProfileImage(file)
+        onUploadProfileImageBitmap(bitmap)
       }
     }
 
@@ -205,14 +200,4 @@ private fun ProfileFields(
 @Composable
 private fun Preview() {
   UserProfileUpdateProfileViewImpl()
-}
-
-private const val IMAGE_COMPRESSION = 100
-
-private fun createImageFileFromBitmap(directory: String, bitmap: Bitmap): File {
-  val file = File(directory, "image.png")
-  val fileOutputStream = FileOutputStream(file)
-  bitmap.compress(CompressFormat.PNG, IMAGE_COMPRESSION, fileOutputStream)
-  fileOutputStream.close()
-  return file
 }

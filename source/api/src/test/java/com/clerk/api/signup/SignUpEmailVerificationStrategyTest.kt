@@ -123,6 +123,25 @@ class SignUpEmailVerificationStrategyTest {
   }
 
   @Test
+  fun emailVerificationStrategyPreferringTreatsANonEmailPreferenceLikeNull() {
+    every { userSettings.attributes } returns
+      mapOf(
+        "email_address" to
+          emailAttributeConfig(listOf(Strategy.EmailLink.value, Strategy.EmailCode.value))
+      )
+    val signUp = signUp()
+
+    assertEquals(
+      signUp.emailVerificationStrategyPreferring(null),
+      signUp.emailVerificationStrategyPreferring(Strategy.Password),
+    )
+    assertEquals(
+      Strategy.EmailLink.value,
+      signUp.emailVerificationStrategyPreferring(Strategy.Password),
+    )
+  }
+
+  @Test
   fun prepareVerificationMapsNativeEmailLinkPkceFields() {
     val fieldsSlot = slot<Map<String, String>>()
     val signUp = signUp()

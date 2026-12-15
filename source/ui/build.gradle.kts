@@ -30,7 +30,12 @@ android {
 
   testOptions { unitTests.isIncludeAndroidResources = true }
 
-  lint { baseline = file("lint-baseline.xml") }
+  lint {
+    baseline = file("lint-baseline.xml")
+    warningsAsErrors = true
+    textReport = true
+    textOutput = file("stdout")
+  }
 }
 
 kotlin { explicitApi() }

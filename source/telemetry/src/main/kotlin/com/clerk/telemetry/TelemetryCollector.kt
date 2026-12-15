@@ -170,8 +170,7 @@ internal constructor(
 
     return when {
       !globalOk -> RecordResult(false, "global sampling ($globalSamplingPercent%)")
-      !eventOk && eventSamplingRate != null ->
-        RecordResult(false, "event sampling ($eventSamplingPercent%)")
+      !eventOk -> RecordResult(false, "event sampling ($eventSamplingPercent%)")
 
       throttler.isEventThrottled(prepared) -> RecordResult(false, "throttled")
       else -> RecordResult(true, "accepted")

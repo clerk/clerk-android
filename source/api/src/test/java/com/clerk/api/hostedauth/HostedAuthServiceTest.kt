@@ -3,6 +3,7 @@ package com.clerk.api.hostedauth
 import android.content.Context
 import android.net.Uri
 import com.clerk.api.Clerk
+import com.clerk.api.ClerkStateResetRule
 import com.clerk.api.auth.HostedAuthMode
 import com.clerk.api.network.ClerkApi
 import com.clerk.api.network.api.ClientApi
@@ -19,11 +20,11 @@ import com.clerk.api.redirect.PendingRedirect
 import com.clerk.api.redirect.ReceiverDelivery
 import com.clerk.api.redirect.RedirectCoordinator
 import com.clerk.api.session.Session
+import com.clerk.api.state.ClientStateStore
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
-import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
@@ -40,18 +41,23 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class HostedAuthServiceTest {
+  @get:Rule val clerkState = ClerkStateResetRule()
   private val clientApi = mockk<ClientApi>()
 
   @Before
@@ -59,7 +65,6 @@ class HostedAuthServiceTest {
     mockkObject(Clerk)
     every { Clerk.applicationContext } returns WeakReference(mockk<Context>(relaxed = true))
     every { Clerk.isClientResponseCurrent(any(), any()) } returns true
-    justRun { Clerk.updateClient(any()) }
     mockkObject(ClerkApi)
     every { ClerkApi.client } returns clientApi
   }
@@ -413,7 +418,27 @@ class HostedAuthServiceTest {
     val result = withTimeout(TIMEOUT_MS) { completeCallback(callbackUri) }
 
     assertTrue(result is ClerkResult.Success)
-    verify(exactly = 1) { Clerk.updateClient(client) }
+    assertEquals(client, Clerk.stateStore.client)
+    withTimeout(TIMEOUT_MS) { start.await() }
+    Unit
+  }
+
+  @Test
+  fun completeDropsOlderClientResponsesAppliedAfterTheRedeemedClient() = runBlocking {
+    val capturedState = stubCreateHostedAuth()
+    val client = redeemedClient()
+    val olderOrder = Clerk.stateStore.observeResponse(serverDateMillis = 1_000)
+    val redeemOrder = Clerk.stateStore.observeResponse(serverDateMillis = 2_000)
+    stubRedeemHostedAuth(client, redeemOrder)
+    val start = startInBackground()
+    val callbackUri = legitimateCallback(withTimeout(TIMEOUT_MS) { capturedState.await() })
+
+    val result = withTimeout(TIMEOUT_MS) { completeCallback(callbackUri) }
+
+    assertTrue(result is ClerkResult.Success)
+    val olderClient = Client(id = "client_123", sessions = emptyList())
+    assertFalse(Clerk.stateStore.applyClientResponse(olderClient, olderOrder))
+    assertEquals(client, Clerk.stateStore.client)
     withTimeout(TIMEOUT_MS) { start.await() }
     Unit
   }
@@ -431,7 +456,7 @@ class HostedAuthServiceTest {
     assertTrue(result is ClerkResult.Failure)
     val message = (result as ClerkResult.Failure).throwable?.message.orEmpty()
     assertTrue(message.contains("did not include the created session"))
-    verify(exactly = 1) { Clerk.updateClient(clientWithoutSession) }
+    assertEquals(clientWithoutSession, Clerk.stateStore.client)
     assertTrue(withTimeout(TIMEOUT_MS) { start.await() } is ClerkResult.Failure)
   }
 
@@ -449,7 +474,7 @@ class HostedAuthServiceTest {
     assertTrue(result is ClerkResult.Failure)
     val message = (result as ClerkResult.Failure).throwable?.message.orEmpty()
     assertTrue(message.contains("no longer current"))
-    verify(exactly = 0) { Clerk.updateClient(client) }
+    assertEquals(null, Clerk.stateStore.client?.id)
     assertTrue(withTimeout(TIMEOUT_MS) { start.await() } is ClerkResult.Failure)
   }
 
@@ -487,13 +512,30 @@ class HostedAuthServiceTest {
       error = ClerkErrorResponse(errors = listOf(ClerkError(code = "signed_out"))),
     )
 
-  private fun stubRedeemHostedAuth(client: Client) {
+  private fun stubRedeemHostedAuth(client: Client, order: ClientStateStore.ResponseOrder? = null) {
     coEvery { clientApi.redeemHostedAuth(any(), any(), any(), any(), any()) } coAnswers
       {
         arg<ManualClientSyncRequest>(3).recordResponse(null, null)
-        ClerkResult.success(client)
+        if (order == null) {
+          ClerkResult.success(client)
+        } else {
+          ClerkResult.Success(client, mapOf(Response::class to orderedResponse(order)))
+        }
       }
   }
+
+  private fun orderedResponse(order: ClientStateStore.ResponseOrder): Response =
+    Response.Builder()
+      .request(
+        Request.Builder()
+          .url("https://api.clerk.com/v1/client")
+          .tag(ClientStateStore.ResponseOrder::class.java, order)
+          .build()
+      )
+      .protocol(Protocol.HTTP_1_1)
+      .code(200)
+      .message("OK")
+      .build()
 
   @Test
   fun startCancelledBeforeLaunchFreesTheRedirectSlot() = runBlocking {

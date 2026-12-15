@@ -1,6 +1,7 @@
 package com.clerk.api.network.api
 
 import com.clerk.api.Clerk
+import com.clerk.api.ClerkStateResetRule
 import com.clerk.api.emailaddress.EmailAddress
 import com.clerk.api.network.ApiParams
 import com.clerk.api.network.model.client.Client
@@ -13,9 +14,11 @@ import io.mockk.mockk
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import org.junit.Rule
 import retrofit2.http.Query
 
 class UserApiTest {
+  @get:Rule val clerkState = ClerkStateResetRule()
 
   @Test
   fun `create email address defaults to active session id`() = runTest {

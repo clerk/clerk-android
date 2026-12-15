@@ -25,6 +25,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -38,6 +39,7 @@ import org.junit.Before
 import org.junit.Test
 
 /** Both auth API layers report failures as [AuthEvent.Error], exactly once per failed call. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class AuthErrorEventsTest {
 
   private val signInApi = mockk<SignInApi>()

@@ -24,6 +24,7 @@ class OrganizationDomainApiBindingTest {
     unmockkAll()
   }
 
+  @Suppress("DEPRECATION")
   @Test
   fun `domain calls use the organization service of the current configuration`() = runTest {
     val firstService = mockk<OrganizationApi>()

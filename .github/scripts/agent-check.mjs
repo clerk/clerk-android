@@ -28,8 +28,10 @@ const BUILD_INPUTS = [
   /^gradlew(\.bat)?$/,
 ];
 
+const MODULE_BUILD_FILES = /^source\/[^/]+\/(build\.gradle\.kts|consumer-rules\.pro)$/;
+
 const STRINGS = /^source\/ui\/src\/main\/res\/values[^/]*\/strings\.xml$/;
-const SCRIPTS = /^\.github\/scripts\//;
+const SCRIPTS = /^\.github\/(scripts|workflows)\//;
 const E2E_RUNNER = /^(e2e-tests|\.claude\/skills)\//;
 
 const inside = (file, dir) => file === dir || file.startsWith(`${dir}/`);
@@ -45,12 +47,16 @@ export function plan(changedFiles, { all = false } = {}) {
   for (const module of SDK_MODULES.filter(touched)) {
     gradle.add(`${module.project}:detekt`);
     gradle.add(`${module.project}:detektDebug`);
+    gradle.add(`${module.project}:lint`);
     gradle.add(`${module.project}:${module.test}`);
     gradle.add(`${module.project}:apiCheck`);
   }
   for (const module of [...APP_MODULES, DETEKT_RULES].filter(touched)) {
     gradle.add(`${module.project}:detekt`);
     gradle.add(`${module.project}:${module.test}`);
+  }
+  if (everything || changedFiles.some(file => MODULE_BUILD_FILES.test(file))) {
+    gradle.add('verifyPublishedArtifacts');
   }
 
   const node = [];

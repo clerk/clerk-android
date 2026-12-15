@@ -33,6 +33,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -343,6 +344,77 @@ class OrganizationVerifiedDomainsViewModelTest {
     coVerify(exactly = 2) { organization.getDomains(limit = 2, offset = 0) }
   }
 
+  @Test
+  fun `an older load finishing after a newer one does not overwrite it`() = runTest {
+    val organization = organization()
+    val olderLoad = CompletableDeferred<DomainsPageResult>()
+    var firstPageRequests = 0
+    coEvery { organization.getDomains(limit = 2, offset = 0) } coAnswers
+      {
+        firstPageRequests += 1
+        if (firstPageRequests == 1) {
+          olderLoad.await()
+        } else {
+          ClerkResult.success(
+            ClerkPaginatedResponse(
+              data = listOf(domain(id = "dom_new", name = "new.com")),
+              totalCount = 1,
+            )
+          )
+        }
+      }
+
+    val viewModel = viewModel(pageSize = 2)
+    viewModel.load(organization = organization, membership = viewerMembership())
+    advanceUntilIdle()
+    viewModel.retry()
+    advanceUntilIdle()
+    olderLoad.complete(
+      ClerkResult.success(
+        ClerkPaginatedResponse(
+          data = listOf(domain(id = "dom_old", name = "old.com")),
+          totalCount = 1,
+        )
+      )
+    )
+    advanceUntilIdle()
+
+    assertEquals(listOf("dom_new"), viewModel.state.value.domains.map { it.id })
+    assertFalse(viewModel.state.value.isLoadingInitial)
+  }
+
+  @Test
+  fun `a page from an older list finishing after a reload does not append`() = runTest {
+    val organization = organization()
+    val first = domain(id = "dom_1", name = "example.com")
+    val second = domain(id = "dom_2", name = "clerk.com")
+    val olderPage = CompletableDeferred<DomainsPageResult>()
+    coEvery { organization.getDomains(limit = 1, offset = 0) } returns
+      ClerkResult.success(ClerkPaginatedResponse(data = listOf(first), totalCount = 2))
+    coEvery { organization.getDomains(limit = 1, offset = 1) } coAnswers { olderPage.await() }
+
+    val viewModel = viewModel(pageSize = 1)
+    viewModel.load(organization = organization, membership = viewerMembership())
+    advanceUntilIdle()
+    viewModel.loadMoreDomains()
+    advanceUntilIdle()
+    viewModel.retry()
+    advanceUntilIdle()
+    olderPage.complete(
+      ClerkResult.success(ClerkPaginatedResponse(data = listOf(second), totalCount = 2))
+    )
+    advanceUntilIdle()
+
+    assertEquals(listOf(first), viewModel.state.value.domains)
+    assertFalse(viewModel.state.value.isLoadingMore)
+    assertTrue(viewModel.state.value.hasNextPage)
+
+    viewModel.loadMoreDomains()
+    advanceUntilIdle()
+
+    assertEquals(listOf(first, second), viewModel.state.value.domains)
+  }
+
   private fun viewModel(pageSize: Int): OrganizationVerifiedDomainsViewModel {
     return OrganizationVerifiedDomainsViewModel(pageSize = pageSize, dispatcher = dispatcher)
   }
@@ -415,3 +487,6 @@ class OrganizationVerifiedDomainsViewModelTest {
     )
   }
 }
+
+private typealias DomainsPageResult =
+  ClerkResult<ClerkPaginatedResponse<OrganizationDomain>, ClerkErrorResponse>

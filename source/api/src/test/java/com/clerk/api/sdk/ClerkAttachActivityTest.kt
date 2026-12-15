@@ -62,19 +62,14 @@ class ClerkAttachActivityTest {
 
   @Test
   fun `attachActivity holds Activity weakly`() {
-    var activity: Activity? = mockk<Activity>(relaxed = true)
-    Clerk.attachActivity(activity!!)
+    val activity = mockk<Activity>(relaxed = true)
+    Clerk.attachActivity(activity)
 
     val ref =
       Clerk::class.java.getDeclaredField("currentActivity").apply { isAccessible = true }.get(Clerk)
         as java.lang.ref.WeakReference<*>?
 
     assertSame(activity, ref?.get())
-
-    // Drop the strong reference; we don't assert collection happens (the GC
-    // is non-deterministic in unit tests), only that the field type lets it.
-    activity = null
-    @Suppress("UNUSED_EXPRESSION") activity
   }
 
   @Test

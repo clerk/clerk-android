@@ -2,7 +2,6 @@ package com.clerk.ui.organizationprofile.invite
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +53,7 @@ import com.clerk.ui.core.dimens.dp4
 import com.clerk.ui.core.dimens.dp8
 import com.clerk.ui.core.error.ClerkErrorSnackbar
 import com.clerk.ui.core.input.ClerkTextField
+import com.clerk.ui.core.menu.dropdownTrigger
 import com.clerk.ui.theme.ClerkMaterialTheme
 
 @Composable
@@ -234,13 +234,15 @@ private fun RoleDropdown(
 
   Box {
     Surface(
-      modifier = Modifier.height(dp32).clickable { expanded = true },
+      onClick = { expanded = true },
+      modifier =
+        Modifier.dropdownTrigger(expanded = expanded, onExpandedChange = { expanded = it }),
       shape = ClerkMaterialTheme.shape,
       color = ClerkMaterialTheme.colors.background,
       border = BorderStroke(dp1, ClerkMaterialTheme.computedColors.buttonBorder),
     ) {
       Row(
-        modifier = Modifier.padding(start = dp12, top = dp4, end = dp8, bottom = dp4),
+        modifier = Modifier.height(dp32).padding(start = dp12, top = dp4, end = dp8, bottom = dp4),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(dp4),
       ) {

@@ -741,7 +741,16 @@ private const val EMAIL_ADDRESS = "email_address"
 public val SignUp.emailVerificationStrategy: String
   get() = emailVerificationStrategyPreferring(null)
 
-/** Selects an enabled email preference, preserving an existing verification strategy. */
+/**
+ * Selects the email verification strategy for this sign-up, which the prebuilt UI calls to pick
+ * between a code and a link.
+ *
+ * A strategy already recorded on the sign-up's `email_address` verification is kept. Otherwise
+ * [preference] is honoured only when it is [AuthStrategy.EmailCode] or [AuthStrategy.EmailLink] and
+ * the instance has that verification enabled. Any other value, including `null`, falls back to the
+ * instance's enabled email verification, preferring a link over a code, and to
+ * [AuthStrategy.EmailCode] when the instance enables neither.
+ */
 public fun SignUp.emailVerificationStrategyPreferring(preference: AuthStrategy?): String {
   val activeStrategy = verifications[EMAIL_ADDRESS]?.strategy
   if (!activeStrategy.isNullOrBlank()) return activeStrategy

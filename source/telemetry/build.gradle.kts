@@ -14,6 +14,12 @@ android {
   }
 
   testOptions { unitTests.isIncludeAndroidResources = true }
+
+  lint {
+    warningsAsErrors = true
+    textReport = true
+    textOutput = file("stdout")
+  }
 }
 
 mavenPublishing {

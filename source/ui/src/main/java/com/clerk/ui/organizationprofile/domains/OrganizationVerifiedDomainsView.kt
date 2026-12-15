@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -47,16 +46,18 @@ import com.clerk.ui.core.button.standard.ClerkButtonConfiguration
 import com.clerk.ui.core.button.standard.ClerkButtonDefaults
 import com.clerk.ui.core.dimens.dp0
 import com.clerk.ui.core.dimens.dp1
-import com.clerk.ui.core.dimens.dp12
 import com.clerk.ui.core.dimens.dp16
 import com.clerk.ui.core.dimens.dp18
-import com.clerk.ui.core.dimens.dp2
 import com.clerk.ui.core.dimens.dp24
 import com.clerk.ui.core.dimens.dp4
 import com.clerk.ui.core.dimens.dp6
 import com.clerk.ui.core.dimens.dp8
 import com.clerk.ui.core.extensions.withMediumWeight
 import com.clerk.ui.core.input.ClerkTextField
+import com.clerk.ui.core.list.ListCard
+import com.clerk.ui.core.list.ListEmptyState
+import com.clerk.ui.core.list.ListLoadingState
+import com.clerk.ui.core.list.LoadMoreButton
 import com.clerk.ui.core.menu.DropDownItem
 import com.clerk.ui.core.menu.ItemMoreMenu
 import com.clerk.ui.core.scaffold.ClerkThemedProfileScaffold
@@ -174,17 +175,17 @@ private fun OrganizationDomainsList(
 ) {
   LazyColumn(modifier = modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = dp16)) {
     if (state.isLoadingInitial) {
-      item { LoadingState() }
+      item { ListLoadingState() }
       return@LazyColumn
     }
 
     if (!state.canLoadDomains) {
-      item { EmptyState(text = stringResource(R.string.no_verified_domains)) }
+      item { ListEmptyState(text = stringResource(R.string.no_verified_domains)) }
       return@LazyColumn
     }
 
     if (state.domains.isEmpty() && !state.canManageDomains) {
-      item { EmptyState(text = stringResource(R.string.no_verified_domains)) }
+      item { ListEmptyState(text = stringResource(R.string.no_verified_domains)) }
     } else {
       itemsIndexed(state.domains, key = { _, domain -> domain.id }) { index, domain ->
         DomainRow(
@@ -578,52 +579,8 @@ private fun EnrollmentModeOptionRow(
 }
 
 @Composable
-private fun LoadMoreButton(isLoading: Boolean, onClick: () -> Unit) {
-  ClerkButton(
-    modifier = Modifier.fillMaxWidth(),
-    text = stringResource(R.string.load_more),
-    isLoading = isLoading,
-    configuration =
-      ClerkButtonDefaults.configuration(style = ClerkButtonConfiguration.ButtonStyle.Secondary),
-    onClick = onClick,
-  )
-}
-
-@Composable
-private fun LoadingState() {
-  Box(modifier = Modifier.fillMaxWidth().padding(dp24), contentAlignment = Alignment.Center) {
-    CircularProgressIndicator()
-  }
-}
-
-@Composable
-private fun EmptyState(text: String) {
-  Text(
-    modifier = Modifier.fillMaxWidth().padding(dp24),
-    text = text,
-    style = ClerkMaterialTheme.typography.bodyMedium,
-    color = ClerkMaterialTheme.colors.mutedForeground,
-  )
-}
-
-@Composable
 private fun DomainDivider() {
   HorizontalDivider(thickness = dp1, color = ClerkMaterialTheme.computedColors.border)
-}
-
-@Composable
-private fun ListCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  Surface(
-    modifier = modifier.fillMaxWidth(),
-    shape = ClerkMaterialTheme.shape,
-    color = ClerkMaterialTheme.colors.background,
-    border = BorderStroke(dp1, ClerkMaterialTheme.computedColors.border),
-    shadowElevation = dp2,
-  ) {
-    Column(modifier = Modifier.padding(dp16), verticalArrangement = Arrangement.spacedBy(dp12)) {
-      content()
-    }
-  }
 }
 
 @Composable

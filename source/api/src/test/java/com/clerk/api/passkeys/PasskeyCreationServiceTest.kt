@@ -159,6 +159,34 @@ class PasskeyCreationServiceTest {
   }
 
   @Test
+  fun `createPasskey logs the passkey id but not the registration response or the nonce`() =
+    runTest {
+      every { Clerk.debugMode } returns true
+      val verifiedPasskey = passkey.copy(id = "verified-passkey")
+      stubRegistrationResponse(REGISTRATION_JSON)
+      coEvery { mockUserApi.createPasskey(any(), any()) } returns ClerkResult.success(passkey)
+      coEvery { mockCredentialManager.createCredential(any(), any()) } returns
+        mockCreateCredentialResponse
+      coEvery { mockUserApi.attemptPasskeyVerification(any(), any(), any(), any()) } returns
+        ClerkResult.success(verifiedPasskey)
+      ShadowLog.clear()
+
+      val result = PasskeyCreationService.createPasskey()
+
+      assertTrue(result is ClerkResult.Success)
+      val logs = ShadowLog.getLogs()
+      assertTrue(logs.any { it.msg.contains("Passkey verified-passkey created") })
+      assertTrue(
+        logs.none {
+          it.msg.contains("test-attestation-object") ||
+            it.msg.contains("test-client-data-json") ||
+            it.msg.contains("test-raw-credential-id") ||
+            it.msg.contains("test-challenge")
+        }
+      )
+    }
+
+  @Test
   fun `createPasskey uses correct request JSON`() = runTest {
     val requestSlot = slot<CreatePublicKeyCredentialRequest>()
     stubRegistrationResponse(REGISTRATION_JSON)

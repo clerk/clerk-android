@@ -8,6 +8,7 @@ import com.clerk.api.network.model.client.withoutSession
 import com.clerk.api.network.model.environment.Environment
 import com.clerk.api.network.model.environment.supportEmailOrNull
 import com.clerk.api.session.Session
+import com.clerk.api.session.SessionTokenFetcher
 import com.clerk.api.storage.StorageHelper
 import com.clerk.api.storage.StorageKey
 import com.clerk.api.user.User
@@ -29,6 +30,9 @@ internal class ClientStateStore(
   private val cacheConfiguration: () -> CachedStateConfiguration? = { null },
   persistenceDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
   private val persistDebounceMillis: Long = DEFAULT_PERSIST_DEBOUNCE_MILLIS,
+  private val fenceSignedOutSessions: (Collection<String>) -> Unit = {
+    SessionTokenFetcher.shared.fenceSignedOutSessions(it)
+  },
 ) {
 
   internal interface Listener {
@@ -232,9 +236,14 @@ internal class ClientStateStore(
     return hasClient
   }
 
+  /**
+   * Replaces the client regardless of response ordering and refuses tokens for the sessions the
+   * replaced client listed but [client] does not.
+   */
   fun replaceClient(client: Client, serverFetchAtMillis: Long) {
     val commit =
       synchronized(lock) {
+        fenceDroppedSessionsLocked(client)
         commitClientLocked(client = client, serverFetchAtMillis = serverFetchAtMillis)
       }
     dispatch(commit)
@@ -387,6 +396,19 @@ internal class ClientStateStore(
         .withoutInvalidatedSessionsLocked()
         .withResolvedActiveSession(previousSession = _session.value)
     return if (state.publishedClient == resolved) state.serverFetchAtMillis ?: clock() else clock()
+  }
+
+  private fun fenceDroppedSessionsLocked(next: Client) {
+    val nextSessionIds = next.sessions.map { it.id }.toSet()
+    val dropped =
+      state.clientOrEmptyAfterReset
+        ?.sessions
+        .orEmpty()
+        .map { it.id }
+        .filterNot {
+          it in nextSessionIds
+        }
+    if (dropped.isNotEmpty()) fenceSignedOutSessions(dropped)
   }
 
   private fun Client.withoutInvalidatedSessionsLocked(): Client =

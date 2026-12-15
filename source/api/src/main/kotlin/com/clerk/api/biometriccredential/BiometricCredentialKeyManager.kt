@@ -183,7 +183,7 @@ internal object DefaultBiometricCredentialKeyManager : BiometricCredentialKeyMan
     localKeyId: String,
     cause: Exception,
   ): BiometricCredentialKeyManagerException {
-    runCatching { deleteKey(localKeyId) }
+    ignoringFailure { deleteKey(localKeyId) }
     return BiometricCredentialKeyManagerException(
       BiometricCredentialKeyManagerException.Code.KEY_GENERATION_FAILED,
       "Unable to create the biometric-credential private key.",

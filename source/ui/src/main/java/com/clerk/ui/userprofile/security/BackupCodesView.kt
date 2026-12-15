@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.media.MediaScannerConnection
-import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -143,7 +142,6 @@ private fun saveLinesToFileCompat(
       values.clear()
       values.put(MediaStore.Downloads.IS_PENDING, 0)
       resolver.update(fileUri, values, null, null)
-      fileUri
     } else {
       val downloadsDir =
         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
@@ -151,7 +149,6 @@ private fun saveLinesToFileCompat(
       val file = File(downloadsDir, fileName)
       file.writeText(lines.joinToString("\n"))
       MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf(mimeType), null)
-      Uri.fromFile(file)
     }
 
     Toast.makeText(

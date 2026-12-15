@@ -8,6 +8,7 @@ import com.clerk.api.auth.HostedAuthMode
 import com.clerk.api.network.ClerkApi
 import com.clerk.api.network.middleware.ManualClientSyncRequest
 import com.clerk.api.network.middleware.ResponseGuard
+import com.clerk.api.network.middleware.incoming.responseOrder
 import com.clerk.api.network.middleware.outgoing.INTERNAL_HEADER_TRUE
 import com.clerk.api.network.model.client.Client
 import com.clerk.api.network.model.error.ClerkErrorResponse
@@ -79,8 +80,8 @@ internal object HostedAuthService {
       var clientApplied = false
       manualClientSyncRequest.runIfResponseCurrent {
         RedirectCoordinator.runIfCurrent(pendingAuth) {
-          Clerk.updateClient(clientResult.value)
-          clientApplied = true
+          clientApplied =
+            Clerk.stateStore.applyClientResponse(clientResult.value, clientResult.responseOrder())
         }
       }
       if (!clientApplied) {

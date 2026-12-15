@@ -82,9 +82,13 @@ internal object PasskeyCreationService {
           publicKeyCredential = ClerkApi.json.encodeToString(passkeyData),
         )
       verificationResult
-        .onSuccess { ClerkLogger.d("Passkey created successfully: ${it}") }
+        .onSuccess {
+          ClerkLogger.d(
+            "Passkey ${it.id} created with verification status ${it.verification?.status}"
+          )
+        }
         .onFailure { ClerkLogger.e("Passkey creation failed: ${it.logSummary()}") }
-      ClerkLogger.d("Passkey creation result: ${result.data}")
+      ClerkLogger.d("Passkey creation returned a ${result.type} credential")
       verificationResult
     } catch (e: CreateCredentialException) {
       ClerkLogger.e("Passkey creation failed with exception: ${e.message}")

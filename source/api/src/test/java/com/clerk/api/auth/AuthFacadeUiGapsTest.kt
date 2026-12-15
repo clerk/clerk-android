@@ -214,6 +214,7 @@ class AuthFacadeUiGapsTest {
     coVerify(exactly = 0) { signInApi.prepareSignInFirstFactor(any(), any()) }
   }
 
+  @Suppress("DEPRECATION")
   @Test
   fun `SignIn create with a passkey forwards preferImmediatelyAvailableCredentials`() = runTest {
     mockkObject(PasskeyService)

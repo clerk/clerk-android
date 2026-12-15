@@ -21,9 +21,7 @@ import kotlinx.coroutines.launch
 
 internal class OrganizationProfileActionConfirmationViewModel(
   private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
-  private val refreshClient: suspend () -> ClerkResult<Client, ClerkErrorResponse> = {
-    Client.get()
-  },
+  private val refreshClient: suspend () -> Unit = { Client.get() },
 ) : ViewModel() {
 
   private val mutableState = MutableStateFlow(OrganizationProfileActionConfirmationState())

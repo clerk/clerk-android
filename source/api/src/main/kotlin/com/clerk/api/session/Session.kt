@@ -8,7 +8,11 @@ import com.clerk.api.network.model.token.TokenResource
 import com.clerk.api.network.model.userdata.PublicUserData
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.network.serialization.UnknownFallbackEnumSerializer
+import com.clerk.api.restorecredentials.RestoreCredentials
 import com.clerk.api.user.User
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KeepGeneratedSerializer
 import kotlinx.serialization.SerialName
@@ -260,9 +264,41 @@ public data class SessionActivity(
   @SerialName("is_mobile") val isMobile: Boolean? = null,
 )
 
-/** Deletes the current session. */
+/**
+ * Removes this session from the client.
+ *
+ * Tokens for the session are refused from the moment the request is sent, so a [Session] the caller
+ * kept cannot serve its last token once Clerk stops listing it. On success the session is also
+ * dropped from [Clerk.client], [Clerk.sessionsFlow] and, when it was the active one,
+ * [Clerk.sessionFlow].
+ *
+ * @return A [ClerkResult] containing the removed [Session] on success, or a [ClerkErrorResponse] on
+ *   failure.
+ */
 public suspend fun Session.delete(): ClerkResult<Session, ClerkErrorResponse> {
-  return ClerkApi.session.removeSession(id)
+  val signedOutUserId =
+    Clerk.clientOrNull?.sessions?.firstOrNull { it.id == id }?.user?.id ?: user?.id
+  SessionTokenFetcher.shared.fenceSignedOutSessions(listOf(id))
+  val result =
+    try {
+      ClerkApi.session.removeSession(id)
+    } catch (e: CancellationException) {
+      signOutSessionLocally(id, signedOutUserId)
+      throw e
+    }
+  if (result is ClerkResult.Success) {
+    signOutSessionLocally(id, signedOutUserId)
+  }
+  return result
+}
+
+internal suspend fun signOutSessionLocally(sessionId: String, signedOutUserId: String?) {
+  withContext(NonCancellable) {
+    SessionTokenFetcher.shared.removeSession(sessionId)
+    Clerk.stateStore.removeInvalidatedSession(sessionId)
+    SessionTokenFetcher.shared.removeSession(sessionId)
+    RestoreCredentials.clearSilentlyAfterSessionSignOut(signedOutUserId)
+  }
 }
 
 /**

@@ -397,11 +397,13 @@ public data class User(
 }
 
 /**
- * Retrieves the current user, or the user with the given session ID, from the Clerk API.
+ * Fetches the active session's user from `GET /me`.
  *
- * retrieved.
+ * `/me` resolves the user of the active session, so when several sessions are signed in the result
+ * may describe a different user than the receiver. Unlike [reload], this does not update
+ * [Clerk.client], [Clerk.sessionFlow] or [Clerk.userFlow].
  *
- * @return A [ClerkResult] containing the [User] if the operation was successful, or a
+ * @return A [ClerkResult] containing the fetched [User] if the operation was successful, or a
  *   [ClerkErrorResponse] if it failed.
  */
 public suspend fun User.get(): ClerkResult<User, ClerkErrorResponse> = ClerkApi.user.getUser()

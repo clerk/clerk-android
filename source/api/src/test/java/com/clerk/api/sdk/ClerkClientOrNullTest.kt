@@ -1,6 +1,7 @@
 package com.clerk.api.sdk
 
 import com.clerk.api.Clerk
+import com.clerk.api.ClerkStateResetRule
 import com.clerk.api.network.model.client.Client
 import com.clerk.api.state.ClientStateStore
 import io.mockk.every
@@ -11,9 +12,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Rule
 import org.junit.Test
 
 class ClerkClientOrNullTest {
+  @get:Rule val clerkState = ClerkStateResetRule()
 
   @After
   fun tearDown() {

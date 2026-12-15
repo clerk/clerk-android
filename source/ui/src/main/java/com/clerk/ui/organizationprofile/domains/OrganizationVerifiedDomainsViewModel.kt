@@ -19,9 +19,11 @@ import com.clerk.api.organizations.updateEnrollmentMode
 import com.clerk.api.organizations.verifyCode
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 internal class OrganizationVerifiedDomainsViewModel(
@@ -35,6 +37,7 @@ internal class OrganizationVerifiedDomainsViewModel(
   private var organization: Organization? = null
   private var membership: OrganizationMembership? = null
   private var domainsEnabled: Boolean = false
+  private var listJob = newListJob()
   private var lastLoadRequest: DomainsLoadRequest? = null
 
   fun load(
@@ -69,6 +72,8 @@ internal class OrganizationVerifiedDomainsViewModel(
     this.organization = organization
     this.membership = membership
     this.domainsEnabled = domainsEnabled
+    listJob.cancel()
+    listJob = newListJob()
 
     val canReadDomains = membership?.canReadDomains == true
     val canManageDomains = membership?.canManageDomains == true
@@ -85,6 +90,7 @@ internal class OrganizationVerifiedDomainsViewModel(
           selectedEnrollmentMode =
             current.selectedEnrollmentMode.takeIf { it in options } ?: options.first(),
           isLoadingInitial = shouldLoad,
+          isLoadingMore = false,
           errorMessage = null,
         )
       if (shouldLoad) {
@@ -95,7 +101,7 @@ internal class OrganizationVerifiedDomainsViewModel(
     }
     if (!shouldLoad) return
 
-    viewModelScope.launch(dispatcher) {
+    viewModelScope.launch(listJob + dispatcher) {
       loadDomains(reset = true)
       mutableState.update { it.copy(isLoadingInitial = false) }
     }
@@ -104,7 +110,7 @@ internal class OrganizationVerifiedDomainsViewModel(
   fun loadMoreDomains() {
     val current = mutableState.value
     if (!current.hasNextPage || current.isLoadingMore) return
-    viewModelScope.launch(dispatcher) { loadDomains(reset = false) }
+    viewModelScope.launch(listJob + dispatcher) { loadDomains(reset = false) }
   }
 
   fun showAddDomain() {
@@ -355,6 +361,8 @@ internal class OrganizationVerifiedDomainsViewModel(
   private fun mutationFailed(errorMessage: String) {
     mutableState.update { it.copy(activeMutationId = null, errorMessage = errorMessage) }
   }
+
+  private fun newListJob() = SupervisorJob(viewModelScope.coroutineContext.job)
 
   private data class DomainsLoadRequest(val organizationId: String, val membershipId: String?)
 }

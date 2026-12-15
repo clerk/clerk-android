@@ -102,6 +102,7 @@ class ClerkResultNoThrowTest {
     )
   }
 
+  @Suppress("DEPRECATION")
   @Test
   fun `sign-in send helpers report missing factors as failures`() = runTest {
     val firstFactor = SignIn(id = "sign_in_123", status = SignIn.Status.NEEDS_FIRST_FACTOR)

@@ -689,9 +689,8 @@ private constructor(
       /**
        * Ticket strategy for authentication using a ticket.
        *
+       * @param ticket The ticket used for authentication.
        * @param strategy The strategy identifier for ticket authentication.
-       * @param identifier The identifier for the ticket authentication.
-       * @param ticket The ticket used for authentication. **
        */
       @Serializable
       public data class Ticket(

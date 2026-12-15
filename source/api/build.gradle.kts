@@ -33,6 +33,12 @@ android {
       excludes += "/META-INF/LICENSE*"
     }
   }
+
+  lint {
+    warningsAsErrors = true
+    textReport = true
+    textOutput = file("stdout")
+  }
 }
 
 kotlin { explicitApi() }

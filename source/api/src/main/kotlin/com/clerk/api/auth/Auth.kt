@@ -38,6 +38,7 @@ import com.clerk.api.session.Session
 import com.clerk.api.session.SessionTokenFetcher
 import com.clerk.api.session.fetchToken
 import com.clerk.api.session.revoke
+import com.clerk.api.session.signOutSessionLocally
 import com.clerk.api.sessiontransfer.SessionTransfer
 import com.clerk.api.sessiontransfer.SessionTransferPresentation
 import com.clerk.api.sessiontransfer.SessionTransferService
@@ -49,11 +50,9 @@ import com.clerk.api.sso.OAuthProvider
 import com.clerk.api.sso.OAuthResult
 import com.clerk.api.sso.RedirectConfiguration
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.withContext
 
 /**
  * Main Auth class providing all authentication entry points.
@@ -898,6 +897,7 @@ public class Auth internal constructor() {
       } else {
         val signedOutUserId =
           Clerk.clientOrNull?.sessions?.firstOrNull { it.id == sessionId }?.user?.id
+        SessionTokenFetcher.shared.fenceSignedOutSessions(listOf(sessionId))
         val result =
           try {
             ClerkApi.session.removeSession(sessionId)
@@ -915,19 +915,6 @@ public class Auth internal constructor() {
         }
       }
     }
-  }
-
-  private suspend fun signOutSessionLocally(sessionId: String, signedOutUserId: String?) {
-    withContext(NonCancellable) {
-      SessionTokenFetcher.shared.removeSession(sessionId)
-      removeSessionLocally(sessionId)
-      SessionTokenFetcher.shared.removeSession(sessionId)
-      RestoreCredentials.clearSilentlyAfterSessionSignOut(signedOutUserId)
-    }
-  }
-
-  private fun removeSessionLocally(sessionId: String) {
-    Clerk.stateStore.removeInvalidatedSession(sessionId)
   }
 
   private suspend fun refreshClientAfterSessionMutation(

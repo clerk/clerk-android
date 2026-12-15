@@ -30,7 +30,10 @@ class ClientStateStoreTest {
   private val storage = FakeCachedStateStorage()
   private var now = LOCAL_NOW_MILLIS
 
-  private fun store(configured: Boolean = true) =
+  private fun store(
+    configured: Boolean = true,
+    fenceSignedOutSessions: (Collection<String>) -> Unit = {},
+  ) =
     ClientStateStore(
       clock = { now },
       cacheStorage = storage,
@@ -39,6 +42,7 @@ class ClientStateStoreTest {
         else null
       },
       persistenceDispatcher = StandardTestDispatcher(scheduler),
+      fenceSignedOutSessions = fenceSignedOutSessions,
     )
 
   // region Ordering
@@ -205,6 +209,23 @@ class ClientStateStoreTest {
 
     assertEquals("client_shared", store.client?.id)
     assertEquals(100L, store.serverFetchAtMillis)
+  }
+
+  @Test
+  fun `authoritative replacement fences the sessions it drops`() {
+    val fenced = mutableListOf<List<String>>()
+    val store = store(fenceSignedOutSessions = { fenced += it.toList() })
+    store.applyClient(
+      clientWithSession("sess_kept").let { client ->
+        client.copy(sessions = client.sessions + clientWithSession("sess_dropped").sessions)
+      }
+    )
+
+    store.replaceClient(clientWithSession("sess_kept"), serverFetchAtMillis = 2_000)
+    store.replaceClient(clientWithSession("sess_kept"), serverFetchAtMillis = 3_000)
+
+    assertEquals(listOf(listOf("sess_dropped")), fenced)
+    assertEquals(listOf("sess_kept"), store.client?.sessions?.map { it.id })
   }
 
   @Test

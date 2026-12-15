@@ -2,6 +2,7 @@ package com.clerk.api.session
 
 import com.auth0.android.jwt.JWT
 import com.clerk.api.Clerk
+import com.clerk.api.ClerkStateResetRule
 import com.clerk.api.network.model.client.Client
 import com.clerk.api.network.model.token.TokenResource
 import com.clerk.api.organizations.Organization
@@ -23,12 +24,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class SessionAuthorizationTest {
+  @get:Rule val clerkState = ClerkStateResetRule()
+
   @Before
   fun clearTokenCacheBefore() {
     SessionTokensCache.clear()

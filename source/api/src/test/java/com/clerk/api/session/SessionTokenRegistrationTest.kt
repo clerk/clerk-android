@@ -86,10 +86,10 @@ class SessionTokenRegistrationTest {
       ClerkResult.success(TokenResource("stale.token.value"))
     coEvery { api.tokens(session.id, "org_current", null, null) } returns
       ClerkResult.success(freshToken)
-    val runtimeLock =
+    val runtimeLock: Any =
       SessionTokenFetcher::class.java.getDeclaredField("runtimeLock").let {
         it.isAccessible = true
-        it.get(fetcher)
+        checkNotNull(it.get(fetcher))
       }
     val callerThread = AtomicReference<Thread>()
     val callerStarted = CountDownLatch(1)
@@ -125,12 +125,12 @@ class SessionTokenRegistrationTest {
     val lockId = System.identityHashCode(lock)
     val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
     while (
-      threads.getThreadInfo(thread.id)?.lockInfo?.identityHashCode != lockId &&
+      threads.getThreadInfo(thread.threadId())?.lockInfo?.identityHashCode != lockId &&
         System.nanoTime() < deadline
     ) {
       Thread.yield()
     }
-    assertEquals(lockId, threads.getThreadInfo(thread.id)?.lockInfo?.identityHashCode)
+    assertEquals(lockId, threads.getThreadInfo(thread.threadId())?.lockInfo?.identityHashCode)
   }
 
   private fun verifyLateRegistration(invalidate: (SessionTokenFetcher) -> Unit) = runBlocking {

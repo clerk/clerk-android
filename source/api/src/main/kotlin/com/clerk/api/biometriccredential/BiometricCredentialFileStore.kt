@@ -142,7 +142,7 @@ internal class BiometricCredentialFileStore(
   }
 
   private fun syncDirectory() {
-    runCatching {
+    ignoringFailure {
       val fd = Os.open(directory.path, OsConstants.O_RDONLY, 0)
       try {
         Os.fsync(fd)

@@ -1,6 +1,7 @@
 package com.clerk.ui.userprofile.update
 
 import android.content.ContentResolver
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
@@ -303,6 +304,53 @@ class UpdateProfileViewModelTest {
     assertEquals(emptyList(), cacheDir.listFiles().orEmpty().toList())
     coVerify(exactly = 0) { user.setProfileImage(any()) }
   }
+
+  @Test
+  fun uploadProfileImage_fromBitmap_writesAPngUploadsAndDeletesTheCopy() = runTest {
+    val user = mockk<User>()
+    every { Clerk.user } returns user
+    val uploaded = slot<File>()
+    var uploadedSize = 0L
+    coEvery { user.setProfileImage(capture(uploaded)) } answers
+      {
+        uploadedSize = uploaded.captured.length()
+        ClerkResult.success(mockk())
+      }
+    coEvery { user.get() } returns ClerkResult.success(user)
+    val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+    val cacheDir = createTempDirectory().toFile()
+
+    val viewModel = UpdateProfileViewModel(ioDispatcher = StandardTestDispatcher(testScheduler))
+    viewModel.state.test {
+      assertEquals(UpdateProfileViewModel.State.Idle, awaitItem())
+      viewModel.uploadProfileImage(bitmap, cacheDir)
+      assertEquals(UpdateProfileViewModel.State.Loading, awaitItem())
+      assertEquals(UpdateProfileViewModel.State.Success, awaitItem())
+    }
+    assertEquals(cacheDir, uploaded.captured.parentFile.parentFile)
+    assertEquals("image.png", uploaded.captured.name)
+    assertTrue(uploadedSize > 0)
+    assertEquals(emptyList(), cacheDir.listFiles().orEmpty().toList())
+  }
+
+  @Test
+  fun uploadProfileImage_fromBitmap_whenTheCacheIsUnwritable_emitsErrorInsteadOfCrashing() =
+    runTest {
+      val user = mockk<User>()
+      every { Clerk.user } returns user
+      val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+      val cacheDir = File(createTempDirectory().toFile(), "missing")
+
+      val viewModel = UpdateProfileViewModel(ioDispatcher = StandardTestDispatcher(testScheduler))
+      viewModel.state.test {
+        assertEquals(UpdateProfileViewModel.State.Idle, awaitItem())
+        viewModel.uploadProfileImage(bitmap, cacheDir)
+        assertEquals(UpdateProfileViewModel.State.Loading, awaitItem())
+        assertEquals(UpdateProfileViewModel.State.ImageUnreadable, awaitItem())
+      }
+      assertFalse(cacheDir.exists())
+      coVerify(exactly = 0) { user.setProfileImage(any()) }
+    }
 
   @Test
   fun clearError_afterTheUnreadableImageWasShown_returnsToIdle() = runTest {

@@ -96,7 +96,7 @@ class ClerkTextFieldTest {
     composeTestRule.onNode(hasSetTextAction()).performSemanticsAction(
       SemanticsActions.GetTextLayoutResult
     ) {
-      it(layouts)
+      check(it(layouts))
     }
     assertFalse(layouts.single().layoutInput.softWrap)
   }

@@ -116,6 +116,7 @@ class SharedSessionSyncProviderTest {
         it.getString(it.getColumnIndexOrThrow(SharedSessionSyncContract.SNAPSHOT_COLUMN))
       }
 
+  @Suppress("DEPRECATION")
   private fun signOwnPackageWith(certificate: Signature) {
     val packageManager = shadowOf(context.packageManager)
     packageManager.getInternalMutablePackageInfo(context.packageName).signatures =
@@ -123,6 +124,7 @@ class SharedSessionSyncProviderTest {
     packageManager.setPackagesForUid(Process.myUid(), context.packageName)
   }
 
+  @Suppress("DEPRECATION")
   private fun installSibling(signedWith: Signature): Int {
     val siblingUid = Process.myUid() + 1
     val packageManager = shadowOf(context.packageManager)

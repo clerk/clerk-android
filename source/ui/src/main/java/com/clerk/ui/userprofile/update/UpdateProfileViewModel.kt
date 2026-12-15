@@ -1,6 +1,7 @@
 package com.clerk.ui.userprofile.update
 
 import android.content.ContentResolver
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@Suppress("TooManyFunctions")
 internal class UpdateProfileViewModel(
   private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
@@ -64,13 +66,21 @@ internal class UpdateProfileViewModel(
   }
 
   fun uploadProfileImage(contentResolver: ContentResolver, cacheDir: File, uri: Uri) {
+    uploadImageFromCache(cacheDir) { file -> copyImage(contentResolver, uri, file) }
+  }
+
+  fun uploadProfileImage(bitmap: Bitmap, cacheDir: File) {
+    uploadImageFromCache(cacheDir) { file -> writePng(bitmap, file) }
+  }
+
+  private fun uploadImageFromCache(cacheDir: File, writeImage: (File) -> Boolean) {
     guardUser({ _state.value = State.Error("User not authenticated") }) { user ->
       viewModelScope.launch {
         _state.value = State.Loading
         val pickedSessionId = Clerk.session?.id
         var copy: File? = null
         try {
-          withContext(ioDispatcher) { copy = copyImageToCache(contentResolver, cacheDir, uri) }
+          withContext(ioDispatcher) { copy = writeImageToCache(cacheDir, writeImage) }
           val file = copy
           when {
             file == null -> _state.value = State.ImageUnreadable
@@ -98,16 +108,16 @@ internal class UpdateProfileViewModel(
       }
   }
 
-  private fun copyImageToCache(contentResolver: ContentResolver, cacheDir: File, uri: Uri): File? {
+  private fun writeImageToCache(cacheDir: File, writeImage: (File) -> Boolean): File? {
     val directory = createTempDirectory(cacheDir) ?: return null
     val file = File(directory, PROFILE_IMAGE_FILE_NAME)
-    var copied = false
+    var written = false
     try {
-      copied = copyImage(contentResolver, uri, file)
+      written = writeImage(file)
     } finally {
-      if (!copied) directory.deleteRecursively()
+      if (!written) directory.deleteRecursively()
     }
-    return file.takeIf { copied }
+    return file.takeIf { written }
   }
 
   private fun copyImage(contentResolver: ContentResolver, uri: Uri, file: File): Boolean =
@@ -119,6 +129,15 @@ internal class UpdateProfileViewModel(
     } catch (_: IOException) {
       false
     } catch (_: SecurityException) {
+      false
+    }
+
+  private fun writePng(bitmap: Bitmap, file: File): Boolean =
+    try {
+      file.outputStream().use { output ->
+        bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, output)
+      }
+    } catch (_: IOException) {
       false
     }
 
@@ -161,6 +180,7 @@ internal class UpdateProfileViewModel(
   private companion object {
     const val PROFILE_IMAGE_PREFIX = "profile-image-"
     const val PROFILE_IMAGE_FILE_NAME = "image.png"
+    const val PNG_QUALITY = 100
   }
 
   sealed interface State {

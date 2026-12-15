@@ -77,7 +77,6 @@ internal fun guardSignIn(
   val s = Clerk.auth.currentSignIn
   if (s == null) {
     state.value = AuthenticationViewState.NotStarted
-    null
   } else {
     block(s)
   }
@@ -90,7 +89,6 @@ internal fun guardSignUp(
   val s = Clerk.auth.currentSignUp
   if (s == null) {
     state.value = AuthenticationViewState.NotStarted
-    null
   } else {
     block(s)
   }

@@ -16,6 +16,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl
@@ -119,35 +120,43 @@ class BillingTest {
     val interceptor = CapturingInterceptor(piggybacked(EMPTY_PAGE))
     val api = billingApi(interceptor)
 
-    runCatching { api.getUserSubscription() }
+    ignoringFailure { api.getUserSubscription() }
     assertEquals("/v1/me/billing/subscription", interceptor.path)
 
-    runCatching { api.getUserStatements(limit = 10, offset = 0) }
+    ignoringFailure { api.getUserStatements(limit = 10, offset = 0) }
     assertEquals("/v1/me/billing/statements", interceptor.path)
 
-    runCatching { api.getUserStatement(id = "stmt_1") }
+    ignoringFailure { api.getUserStatement(id = "stmt_1") }
     assertEquals("/v1/me/billing/statements/stmt_1", interceptor.path)
 
-    runCatching { api.getUserPaymentAttempts(limit = 10, offset = 0) }
+    ignoringFailure { api.getUserPaymentAttempts(limit = 10, offset = 0) }
     assertEquals("/v1/me/billing/payment_attempts", interceptor.path)
 
-    runCatching { api.getUserPaymentAttempt(id = "pay_1") }
+    ignoringFailure { api.getUserPaymentAttempt(id = "pay_1") }
     assertEquals("/v1/me/billing/payment_attempts/pay_1", interceptor.path)
 
-    runCatching { api.getUserCreditBalance() }
+    ignoringFailure { api.getUserCreditBalance() }
     assertEquals("/v1/me/billing/credits", interceptor.path)
 
-    runCatching { api.getUserCreditHistory() }
+    ignoringFailure { api.getUserCreditHistory() }
     assertEquals("/v1/me/billing/credits/history", interceptor.path)
 
-    runCatching { api.getUserPaymentMethods(limit = 10, offset = 0) }
+    ignoringFailure { api.getUserPaymentMethods(limit = 10, offset = 0) }
     assertEquals("/v1/me/billing/payment_methods", interceptor.path)
 
-    runCatching { api.getPlans(payerType = "user", limit = 10, offset = 0) }
+    ignoringFailure { api.getPlans(payerType = "user", limit = 10, offset = 0) }
     assertEquals("/v1/billing/plans", interceptor.path)
 
-    runCatching { api.getPlan(id = "plan_1") }
+    ignoringFailure { api.getPlan(id = "plan_1") }
     assertEquals("/v1/billing/plans/plan_1", interceptor.path)
+  }
+
+  private suspend fun ignoringFailure(block: suspend () -> Unit) {
+    try {
+      block()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {}
   }
 
   @Test
@@ -156,30 +165,32 @@ class BillingTest {
     val api = billingApi(interceptor)
     val orgId = "org_123"
 
-    runCatching { api.getOrganizationSubscription(organizationId = orgId) }
+    ignoringFailure { api.getOrganizationSubscription(organizationId = orgId) }
     assertEquals("/v1/organizations/org_123/billing/subscription", interceptor.path)
 
-    runCatching { api.getOrganizationStatements(organizationId = orgId, limit = 10, offset = 0) }
+    ignoringFailure {
+      api.getOrganizationStatements(organizationId = orgId, limit = 10, offset = 0)
+    }
     assertEquals("/v1/organizations/org_123/billing/statements", interceptor.path)
 
-    runCatching { api.getOrganizationStatement(organizationId = orgId, id = "stmt_1") }
+    ignoringFailure { api.getOrganizationStatement(organizationId = orgId, id = "stmt_1") }
     assertEquals("/v1/organizations/org_123/billing/statements/stmt_1", interceptor.path)
 
-    runCatching {
+    ignoringFailure {
       api.getOrganizationPaymentAttempts(organizationId = orgId, limit = 10, offset = 0)
     }
     assertEquals("/v1/organizations/org_123/billing/payment_attempts", interceptor.path)
 
-    runCatching { api.getOrganizationPaymentAttempt(organizationId = orgId, id = "pay_1") }
+    ignoringFailure { api.getOrganizationPaymentAttempt(organizationId = orgId, id = "pay_1") }
     assertEquals("/v1/organizations/org_123/billing/payment_attempts/pay_1", interceptor.path)
 
-    runCatching { api.getOrganizationCreditBalance(organizationId = orgId) }
+    ignoringFailure { api.getOrganizationCreditBalance(organizationId = orgId) }
     assertEquals("/v1/organizations/org_123/billing/credits", interceptor.path)
 
-    runCatching { api.getOrganizationCreditHistory(organizationId = orgId) }
+    ignoringFailure { api.getOrganizationCreditHistory(organizationId = orgId) }
     assertEquals("/v1/organizations/org_123/billing/credits/history", interceptor.path)
 
-    runCatching {
+    ignoringFailure {
       api.getOrganizationPaymentMethods(organizationId = orgId, limit = 10, offset = 0)
     }
     assertEquals("/v1/organizations/org_123/billing/payment_methods", interceptor.path)

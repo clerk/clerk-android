@@ -31,6 +31,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -385,6 +386,141 @@ class OrganizationMembersViewModelTest {
     }
   }
 
+  @Test
+  fun `a members page from before a search finishing after it is not appended`() = runTest {
+    val organization = organization()
+    val viewer =
+      viewerMembership(permissions = listOf(OrganizationSystemPermission.READ_MEMBERSHIPS))
+    val ada = member("mem_1", "Ada")
+    val grace = member("mem_2", "Grace")
+    val olderPage = CompletableDeferred<MembersPageResult>()
+    coEvery { organization.getOrganizationMemberships(query = null, limit = 1, offset = 0) } returns
+      ClerkResult.success(ClerkPaginatedResponse(data = listOf(ada), totalCount = 2))
+    coEvery {
+      organization.getOrganizationMemberships(query = null, limit = 1, offset = 1)
+    } coAnswers
+      {
+        olderPage.await()
+      }
+    coEvery {
+      organization.getOrganizationMemberships(query = "grace", limit = 1, offset = 0)
+    } returns ClerkResult.success(ClerkPaginatedResponse(data = listOf(grace), totalCount = 1))
+
+    val viewModel = viewModel(pageSize = 1)
+    viewModel.load(organization = organization, membership = viewer, domainsEnabled = false)
+    advanceUntilIdle()
+    viewModel.loadMoreMembers()
+    advanceUntilIdle()
+    viewModel.setMemberQuery("grace")
+    advanceUntilIdle()
+    olderPage.complete(
+      ClerkResult.success(
+        ClerkPaginatedResponse(data = listOf(member("mem_3", "Bob")), totalCount = 2)
+      )
+    )
+    advanceUntilIdle()
+
+    val state = viewModel.state.value
+    assertEquals(listOf(grace), state.members)
+    assertFalse(state.membersHasNextPage)
+    assertFalse(state.isLoadingMoreMembers)
+  }
+
+  @Test
+  fun `a members page from an older list finishing after a reload is not appended`() = runTest {
+    val organization = organization()
+    val viewer =
+      viewerMembership(permissions = listOf(OrganizationSystemPermission.READ_MEMBERSHIPS))
+    val ada = member("mem_1", "Ada")
+    val bob = member("mem_3", "Bob")
+    val olderPage = CompletableDeferred<MembersPageResult>()
+    coEvery { organization.getOrganizationMemberships(query = null, limit = 1, offset = 0) } returns
+      ClerkResult.success(ClerkPaginatedResponse(data = listOf(ada), totalCount = 2))
+    coEvery {
+      organization.getOrganizationMemberships(query = null, limit = 1, offset = 1)
+    } coAnswers
+      {
+        olderPage.await()
+      }
+
+    val viewModel = viewModel(pageSize = 1)
+    viewModel.load(organization = organization, membership = viewer, domainsEnabled = false)
+    advanceUntilIdle()
+    viewModel.loadMoreMembers()
+    advanceUntilIdle()
+    viewModel.load(
+      organization = organization,
+      membership = viewer,
+      domainsEnabled = false,
+      refreshKey = 1,
+    )
+    advanceUntilIdle()
+    olderPage.complete(
+      ClerkResult.success(ClerkPaginatedResponse(data = listOf(bob), totalCount = 2))
+    )
+    advanceUntilIdle()
+
+    assertEquals(listOf(ada), viewModel.state.value.members)
+    assertFalse(viewModel.state.value.isLoadingMoreMembers)
+    assertTrue(viewModel.state.value.membersHasNextPage)
+
+    viewModel.loadMoreMembers()
+    advanceUntilIdle()
+
+    assertEquals(listOf(ada, bob), viewModel.state.value.members)
+  }
+
+  @Test
+  fun `an invitations page from an older list finishing after a reload is not appended`() =
+    runTest {
+      val organization = organization()
+      val viewer = viewerMembership()
+      val first = invitation("inv_1")
+      val olderPage =
+        CompletableDeferred<
+          ClerkResult<ClerkPaginatedResponse<OrganizationInvitation>, ClerkErrorResponse>
+        >()
+      stubManageResources(organization)
+      coEvery {
+        organization.getOrganizationMemberships(query = null, limit = 1, offset = 0)
+      } returns ClerkResult.success(ClerkPaginatedResponse(data = emptyList(), totalCount = 0))
+      coEvery {
+        organization.getInvitations(
+          limit = 1,
+          offset = 0,
+          status = OrganizationInvitation.Status.Pending,
+        )
+      } returns ClerkResult.success(ClerkPaginatedResponse(data = listOf(first), totalCount = 2))
+      coEvery {
+        organization.getInvitations(
+          limit = 1,
+          offset = 1,
+          status = OrganizationInvitation.Status.Pending,
+        )
+      } coAnswers
+        {
+          olderPage.await()
+        }
+
+      val viewModel = viewModel(pageSize = 1)
+      viewModel.load(organization = organization, membership = viewer, domainsEnabled = true)
+      advanceUntilIdle()
+      viewModel.loadMoreInvitations()
+      advanceUntilIdle()
+      viewModel.retry()
+      advanceUntilIdle()
+      olderPage.complete(
+        ClerkResult.success(
+          ClerkPaginatedResponse(data = listOf(invitation("inv_2")), totalCount = 2)
+        )
+      )
+      advanceUntilIdle()
+
+      assertEquals(listOf(first), viewModel.state.value.invitations)
+      assertFalse(viewModel.state.value.isLoadingMoreInvitations)
+      assertTrue(viewModel.state.value.invitationsHasNextPage)
+    }
+
   private fun viewModel(pageSize: Int): OrganizationMembersViewModel {
     return OrganizationMembersViewModel(pageSize = pageSize, dispatcher = dispatcher)
   }
@@ -511,3 +647,6 @@ class OrganizationMembersViewModelTest {
     )
   }
 }
+
+private typealias MembersPageResult =
+  ClerkResult<ClerkPaginatedResponse<OrganizationMembership>, ClerkErrorResponse>

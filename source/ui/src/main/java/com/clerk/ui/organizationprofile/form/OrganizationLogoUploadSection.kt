@@ -1,7 +1,6 @@
 package com.clerk.ui.organizationprofile.form
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +45,7 @@ import com.clerk.ui.core.dimens.dp24
 import com.clerk.ui.core.dimens.dp32
 import com.clerk.ui.core.dimens.dp8
 import com.clerk.ui.core.dimens.dp80
+import com.clerk.ui.core.menu.dropdownTrigger
 import com.clerk.ui.theme.ClerkMaterialTheme
 
 @Composable
@@ -69,7 +69,8 @@ internal fun OrganizationAvatarLogoSection(
         text =
           stringResource(if (logoModel == null) R.string.upload_logo else R.string.change_logo),
         isEnabled = enabled,
-        onClick = { menuExpanded = true },
+        expanded = menuExpanded,
+        onExpandedChange = { menuExpanded = it },
       )
       LogoUploadMenu(
         expanded = menuExpanded,
@@ -161,15 +162,25 @@ private fun DashedLogoPlaceholder() {
 }
 
 @Composable
-private fun LogoMenuButton(text: String, isEnabled: Boolean, onClick: () -> Unit) {
+private fun LogoMenuButton(
+  text: String,
+  isEnabled: Boolean,
+  expanded: Boolean,
+  onExpandedChange: (Boolean) -> Unit,
+) {
   Surface(
-    modifier = Modifier.height(dp32).clickable(enabled = isEnabled, onClick = onClick),
+    onClick = { onExpandedChange(true) },
+    modifier = Modifier.dropdownTrigger(expanded = expanded, onExpandedChange = onExpandedChange),
+    enabled = isEnabled,
     shape = ClerkMaterialTheme.shape,
     color = ClerkMaterialTheme.colors.background,
     border = BorderStroke(dp1, ClerkMaterialTheme.computedColors.buttonBorder),
     shadowElevation = dp2,
   ) {
-    Box(modifier = Modifier.padding(horizontal = dp14), contentAlignment = Alignment.Center) {
+    Box(
+      modifier = Modifier.height(dp32).padding(horizontal = dp14),
+      contentAlignment = Alignment.Center,
+    ) {
       Text(
         text = text,
         style = ClerkMaterialTheme.typography.bodyMedium,
