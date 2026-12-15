@@ -115,6 +115,8 @@
     <string name="desktop_device">Συσκευή επιτραπέζιου υπολογιστή</string>
     <string name="this_device">Αυτή η συσκευή</string>
     <string name="more_options">Περισσότερες επιλογές</string>
+    <string name="menu_expanded">Ανεπτυγμένο</string>
+    <string name="menu_collapsed">Συνεπτυγμένο</string>
     <string name="active_devices">Ενεργές συσκευές</string>
     <string name="primary">Κύριος</string>
     <string name="sign_out_of_this_device">Αποσύνδεση από αυτήν τη συσκευή</string>

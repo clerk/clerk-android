@@ -40,13 +40,19 @@ class OrganizationInviteMembersRoleDropdownTest {
   }
 
   @Test
-  fun `tapping the role trigger opens the role menu`() {
+  fun `tapping the role trigger opens the role menu and announces it as expanded`() {
     showRoleSelector()
+    composeTestRule
+      .onNodeWithText("Member")
+      .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
 
     composeTestRule.onNodeWithText("Member").performClick()
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithText("Admin").assertExists()
+    composeTestRule
+      .onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, SemanticsRole.DropdownList))
+      .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
   }
 
   private fun showRoleSelector() {

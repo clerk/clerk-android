@@ -38,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -59,6 +60,7 @@ import com.clerk.ui.core.dimens.dp4
 import com.clerk.ui.core.dimens.dp8
 import com.clerk.ui.core.error.ClerkErrorSnackbar
 import com.clerk.ui.core.input.ClerkTextField
+import com.clerk.ui.core.menu.menuStateDescription
 import com.clerk.ui.theme.ClerkMaterialTheme
 
 @Composable
@@ -237,6 +239,7 @@ private fun RoleDropdown(
 ) {
   var expanded by rememberSaveable { mutableStateOf(false) }
   val selectedRole = roles.firstOrNull { it.key == selectedRoleKey } ?: roles.first()
+  val menuState = menuStateDescription(expanded)
 
   ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
     Surface(
@@ -245,7 +248,10 @@ private fun RoleDropdown(
         Modifier.minimumInteractiveComponentSize()
           .height(dp32)
           .menuAnchor(type = ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-          .semantics { role = SemanticsRole.DropdownList },
+          .semantics {
+            role = SemanticsRole.DropdownList
+            stateDescription = menuState
+          },
       shape = ClerkMaterialTheme.shape,
       color = ClerkMaterialTheme.colors.background,
       border = BorderStroke(dp1, ClerkMaterialTheme.computedColors.buttonBorder),

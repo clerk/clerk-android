@@ -115,6 +115,8 @@
     <string name="desktop_device">डेस्कटॉप डिवाइस</string>
     <string name="this_device">यह डिवाइस</string>
     <string name="more_options">अधिक विकल्प</string>
+    <string name="menu_expanded">विस्तृत</string>
+    <string name="menu_collapsed">संक्षिप्त</string>
     <string name="active_devices">सक्रिय डिवाइस</string>
     <string name="primary">प्राथमिक</string>
     <string name="sign_out_of_this_device">इस डिवाइस से साइन आउट करें</string>

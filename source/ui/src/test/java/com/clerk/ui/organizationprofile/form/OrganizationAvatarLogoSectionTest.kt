@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.clerk.ui.theme.ClerkMaterialTheme
 import org.junit.Rule
@@ -40,6 +41,21 @@ class OrganizationAvatarLogoSectionTest {
     composeTestRule
       .onNodeWithTag(SECTION_TAG)
       .assertHeightIsAtLeast(AVATAR_HEIGHT_DP.dp + SPACING_DP.dp + 48.dp)
+  }
+
+  @Test
+  fun `tapping the logo button opens the menu and announces it as expanded`() {
+    showSection(enabled = true)
+    composeTestRule
+      .onNodeWithText("Upload logo")
+      .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+
+    composeTestRule.onNodeWithText("Upload logo").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule
+      .onNodeWithText("Upload logo")
+      .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
   }
 
   @Test

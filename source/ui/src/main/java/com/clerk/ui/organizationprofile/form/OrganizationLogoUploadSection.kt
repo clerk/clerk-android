@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import coil3.compose.SubcomposeAsyncImage
@@ -49,6 +50,7 @@ import com.clerk.ui.core.dimens.dp24
 import com.clerk.ui.core.dimens.dp32
 import com.clerk.ui.core.dimens.dp8
 import com.clerk.ui.core.dimens.dp80
+import com.clerk.ui.core.menu.menuStateDescription
 import com.clerk.ui.theme.ClerkMaterialTheme
 
 @Composable
@@ -72,6 +74,7 @@ internal fun OrganizationAvatarLogoSection(
         text =
           stringResource(if (logoModel == null) R.string.upload_logo else R.string.change_logo),
         isEnabled = enabled,
+        isExpanded = menuExpanded,
         onClick = { menuExpanded = true },
       )
       LogoUploadMenu(
@@ -164,12 +167,19 @@ private fun DashedLogoPlaceholder() {
 }
 
 @Composable
-private fun LogoMenuButton(text: String, isEnabled: Boolean, onClick: () -> Unit) {
+private fun LogoMenuButton(
+  text: String,
+  isEnabled: Boolean,
+  isExpanded: Boolean,
+  onClick: () -> Unit,
+) {
+  val menuState = menuStateDescription(isExpanded)
   Surface(
     onClick = onClick,
     modifier =
       Modifier.minimumInteractiveComponentSize().height(dp32).semantics {
         role = Role.DropdownList
+        stateDescription = menuState
       },
     enabled = isEnabled,
     shape = ClerkMaterialTheme.shape,

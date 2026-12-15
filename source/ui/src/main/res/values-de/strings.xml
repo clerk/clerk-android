@@ -115,6 +115,8 @@
     <string name="desktop_device">Desktop-Gerät</string>
     <string name="this_device">Dieses Gerät</string>
     <string name="more_options">Weitere Optionen</string>
+    <string name="menu_expanded">Ausgeklappt</string>
+    <string name="menu_collapsed">Eingeklappt</string>
     <string name="active_devices">Aktive Geräte</string>
     <string name="primary">Primär</string>
     <string name="sign_out_of_this_device">Von diesem Gerät abmelden</string>

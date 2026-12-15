@@ -171,6 +171,8 @@
     <string name="desktop_device">Dispozitiv desktop</string>
     <string name="this_device">Acest dispozitiv</string>
     <string name="more_options">Mai multe opțiuni</string>
+    <string name="menu_expanded">Extins</string>
+    <string name="menu_collapsed">Restrâns</string>
     <string name="active_devices">Dispozitive active</string>
     <string name="primary">Principal</string>
     <string name="sign_out_of_this_device">Deconectează acest dispozitiv</string>

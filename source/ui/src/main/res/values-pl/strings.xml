@@ -171,6 +171,8 @@
     <string name="desktop_device">Urządzenie stacjonarne</string>
     <string name="this_device">To urządzenie</string>
     <string name="more_options">Więcej opcji</string>
+    <string name="menu_expanded">Rozwinięte</string>
+    <string name="menu_collapsed">Zwinięte</string>
     <string name="active_devices">Aktywne urządzenia</string>
     <string name="primary">Główne</string>
     <string name="sign_out_of_this_device">Wyloguj się z tego urządzenia</string>
