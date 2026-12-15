@@ -69,6 +69,7 @@ private fun UserProfileNewPasswordViewImpl(
   LaunchedEffect(state) {
     if (state is UserProfileChangePasswordViewModel.State.Success) {
       onPasswordChanged()
+      viewModel.resetState()
     }
     (state as? UserProfileChangePasswordViewModel.State.Error)?.let { error ->
       onError(error.message)
