@@ -134,7 +134,9 @@ private fun SignInFactorOneForgotPasswordViewImpl(
     if (Clerk.socialProviders.isNotEmpty()) {
       ClerkSocialRow(
         providers = socialProviders,
-        onClick = { viewModel.signInWithProvider(it, authState.mode.transferable) },
+        onClick = {
+          viewModel.signInWithProvider(it, authState.mode.transferable, authState.unsafeMetadata)
+        },
       )
       Spacers.Vertical.Spacer24()
     }

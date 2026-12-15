@@ -302,6 +302,7 @@ class SSOServiceTest {
     assertNull(result.signIn)
     assertEquals("true", transferParams.captured["transfer"])
     assertFalse(transferParams.captured.containsKey("legal_accepted"))
+    assertFalse(transferParams.captured.containsKey("unsafe_metadata"))
     assertFalse(hasPendingSso())
     assertNull(RedirectState.expectedFor(AUTHORIZATION_URL))
   }
@@ -364,6 +365,61 @@ class SSOServiceTest {
     assertSame(createdSignUp, result.signUp)
     assertEquals("true", transferParams.captured["transfer"])
     assertEquals("true", transferParams.captured["legal_accepted"])
+  }
+
+  @Test
+  fun `transfer to sign up carries unsafe_metadata from the sign in redirect`() = runTest {
+    val createdSignUp = testSignUp(status = SignUp.Status.COMPLETE)
+    val transferParams = slot<Map<String, String>>()
+    every { auth.currentSignIn } returns createdSignIn()
+    coEvery { signUpApi.createSignUp(capture(transferParams)) } returns
+      ClerkResult.success(createdSignUp)
+    RedirectState.remember(AUTHORIZATION_URL, STATE)
+
+    val pendingResult =
+      async(start = CoroutineStart.UNDISPATCHED) {
+        SSOService.authenticateWithPreparedRedirect(
+          AUTHORIZATION_URL,
+          unsafeMetadata = mapOf("plan" to "pro", "seats" to 3),
+        )
+      }
+
+    RedirectCoordinator.dispatch(
+      Uri.parse(
+        "$CALLBACK_URL?__clerk_status=failed&__clerk_error_code=external_account_not_found" +
+          "&${RedirectState.QUERY_PARAMETER}=$STATE"
+      )
+    )
+
+    val result = (pendingResult.await() as ClerkResult.Success).value
+    assertSame(createdSignUp, result.signUp)
+    assertEquals("true", transferParams.captured["transfer"])
+    assertEquals("""{"plan":"pro","seats":3}""", transferParams.captured["unsafe_metadata"])
+  }
+
+  @Test
+  fun `sign in to an existing account does not send unsafe_metadata`() = runTest {
+    val completedSignIn = SignIn(id = SIGN_IN_ID, status = SignIn.Status.COMPLETE)
+    every { auth.currentSignIn } returns createdSignIn()
+    coEvery { signInApi.fetchSignIn(SIGN_IN_ID, NONCE) } returns
+      ClerkResult.success(completedSignIn)
+    RedirectState.remember(AUTHORIZATION_URL, STATE)
+
+    val pendingResult =
+      async(start = CoroutineStart.UNDISPATCHED) {
+        SSOService.authenticateWithPreparedRedirect(
+          AUTHORIZATION_URL,
+          unsafeMetadata = mapOf("plan" to "pro"),
+        )
+      }
+
+    RedirectCoordinator.dispatch(
+      Uri.parse("$CALLBACK_URL?rotating_token_nonce=$NONCE&${RedirectState.QUERY_PARAMETER}=$STATE")
+    )
+
+    val result = (pendingResult.await() as ClerkResult.Success).value
+    assertSame(completedSignIn, result.signIn)
+    coVerify(exactly = 0) { signUpApi.createSignUp(any()) }
   }
 
   @Test
