@@ -311,7 +311,7 @@ public object RestoreCredentials {
         )
     val previousPasskey = RestoreCredentialStore.read().createdPasskey
 
-    return when (val prepareResult = ClerkApi.user.createPasskey()) {
+    return when (val prepareResult = ClerkApi.user.createPasskey(restoreKey = true)) {
       is ClerkResult.Failure -> prepareResult
       is ClerkResult.Success -> {
         val passkeyId = prepareResult.value.id

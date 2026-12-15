@@ -51,6 +51,23 @@ class ForgotPasswordViewModelTest {
     }
 
   @Test
+  fun `OAuth forwards unsafe metadata to the redirect`() =
+    runTest(testDispatcher) {
+      val signIn = SignIn(id = "sign_in_existing", status = SignIn.Status.NEEDS_FIRST_FACTOR)
+      val metadata = mapOf<String, Any>("plan" to "pro")
+      coEvery { authenticateWithRedirect(signIn, OAuthProvider.GITHUB, true, metadata) } returns
+        ClerkResult.unknownFailure(ssoCancellation())
+      val viewModel = ForgotPasswordViewModel(ioDispatcher = testDispatcher)
+
+      viewModel.signInWithProvider(OAuthProvider.GITHUB, unsafeMetadata = metadata, signIn = signIn)
+      advanceUntilIdle()
+
+      coVerify(exactly = 1) {
+        authenticateWithRedirect(signIn, OAuthProvider.GITHUB, true, metadata)
+      }
+    }
+
+  @Test
   fun `OAuth result without sign in or sign up reports an error instead of crashing`() =
     runTest(testDispatcher) {
       val signIn = SignIn(id = "sign_in_existing", status = SignIn.Status.NEEDS_FIRST_FACTOR)

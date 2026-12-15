@@ -72,7 +72,7 @@ class RestoreCredentialOwnerTest {
 
     mockkObject(ClerkApi)
     every { ClerkApi.user } returns userApi
-    coEvery { userApi.createPasskey(any()) } returns ClerkResult.success(preparedPasskey())
+    coEvery { userApi.createPasskey(any(), any()) } returns ClerkResult.success(preparedPasskey())
     coEvery { credentialManager.createCredential(eq(context), any()) } returns
       CreateRestoreCredentialResponse(REGISTRATION_RESPONSE_JSON)
     coEvery { userApi.attemptPasskeyVerification(any(), any(), any(), any()) } returns
@@ -139,7 +139,7 @@ class RestoreCredentialOwnerTest {
   @Test
   fun `cancellation before the platform credential is requested restores the previous owner`() =
     runTest {
-      coEvery { userApi.createPasskey(any()) } throws CancellationException("cancelled")
+      coEvery { userApi.createPasskey(any(), any()) } throws CancellationException("cancelled")
 
       assertCancels { RestoreCredentials.createIfMissing() }
 
@@ -150,7 +150,7 @@ class RestoreCredentialOwnerTest {
   fun `the owner is unknown while a creation is pending and the new user only once verified`() =
     runTest {
       var ownerWhilePending: String? = "unset"
-      coEvery { userApi.createPasskey(any()) } coAnswers
+      coEvery { userApi.createPasskey(any(), any()) } coAnswers
         {
           ownerWhilePending = RestoreCredentialStore.read().deviceKeyUserId
           ClerkResult.success(preparedPasskey())
@@ -166,7 +166,7 @@ class RestoreCredentialOwnerTest {
   @Test
   fun `create records the owner the way createIfMissing does`() = runTest {
     var ownerWhilePending: String? = "unset"
-    coEvery { userApi.createPasskey(any()) } coAnswers
+    coEvery { userApi.createPasskey(any(), any()) } coAnswers
       {
         ownerWhilePending = RestoreCredentialStore.read().deviceKeyUserId
         ClerkResult.success(preparedPasskey())
@@ -212,7 +212,7 @@ class RestoreCredentialOwnerTest {
   fun `signing out during create before the platform credential is requested keeps the owner's`() =
     runTest {
       every { Clerk.clientOrNull } returns Client(id = "client_1", sessions = listOf(session))
-      coEvery { userApi.createPasskey(any()) } coAnswers { awaitCancellation() }
+      coEvery { userApi.createPasskey(any(), any()) } coAnswers { awaitCancellation() }
       coEvery { credentialManager.clearCredentialState(eq(context), any()) } returns Unit
 
       val creation = async { RestoreCredentials.create() }
