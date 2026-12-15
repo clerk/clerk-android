@@ -22,7 +22,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -245,8 +244,7 @@ private fun RoleDropdown(
     Surface(
       onClick = { expanded = true },
       modifier =
-        Modifier.minimumInteractiveComponentSize()
-          .height(dp32)
+        Modifier.height(dp32)
           .menuAnchor(type = ExposedDropdownMenuAnchorType.PrimaryNotEditable)
           .semantics {
             role = SemanticsRole.DropdownList
