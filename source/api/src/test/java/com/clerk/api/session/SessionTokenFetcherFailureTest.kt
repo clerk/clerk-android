@@ -9,10 +9,12 @@ import com.clerk.api.network.model.error.Error
 import com.clerk.api.network.model.token.TokenResource
 import com.clerk.api.network.serialization.ClerkResult
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
+import io.mockk.verify
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -97,6 +99,30 @@ class SessionTokenFetcherFailureTest {
 
     assertTrue(thrown is CancellationException)
   }
+
+  @Test
+  fun `getTokenResult removes and refuses a revoked session that is not the active one`() =
+    runTest {
+      val activeSession = mockk<Session>(relaxed = true)
+      every { activeSession.id } returns "session_active"
+      every { Clerk.session } returns activeSession
+      val errorResponse =
+        ClerkErrorResponse(errors = listOf(Error(code = "session_revoked", message = "Revoked")))
+      coEvery { SessionTokensCache.getToken(any()) } returns null
+      coEvery { mockClerkApiService.tokens("session_123") } returns
+        ClerkResult.httpFailure(code = 401, error = errorResponse)
+
+      val revoked = sessionTokenFetcher.getTokenResult(mockSession)
+      val refused = sessionTokenFetcher.getTokenResult(mockSession)
+
+      assertSame(errorResponse, (revoked as ClerkResult.Failure).error)
+      verify(exactly = 1) { Clerk.removeInvalidatedSession("session_123") }
+      assertEquals(
+        SessionTokenFetcher.TOKEN_REQUEST_SUPERSEDED_ERROR_CODE,
+        (refused as ClerkResult.Failure).error?.errors?.single()?.code,
+      )
+      coVerify(exactly = 1) { mockClerkApiService.tokens("session_123") }
+    }
 
   @Test
   fun `getTokenResult reports a pending session`() = runTest {
