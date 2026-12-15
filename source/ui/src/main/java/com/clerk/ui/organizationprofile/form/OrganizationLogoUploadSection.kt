@@ -1,7 +1,6 @@
 package com.clerk.ui.organizationprofile.form
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +34,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import coil3.compose.SubcomposeAsyncImage
@@ -163,7 +166,12 @@ private fun DashedLogoPlaceholder() {
 @Composable
 private fun LogoMenuButton(text: String, isEnabled: Boolean, onClick: () -> Unit) {
   Surface(
-    modifier = Modifier.height(dp32).clickable(enabled = isEnabled, onClick = onClick),
+    onClick = onClick,
+    modifier =
+      Modifier.minimumInteractiveComponentSize().height(dp32).semantics {
+        role = Role.DropdownList
+      },
+    enabled = isEnabled,
     shape = ClerkMaterialTheme.shape,
     color = ClerkMaterialTheme.colors.background,
     border = BorderStroke(dp1, ClerkMaterialTheme.computedColors.buttonBorder),
