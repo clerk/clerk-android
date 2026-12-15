@@ -84,9 +84,11 @@ public object RestoreCredentials {
    *
    * Every [create] registers a new passkey on the user's account, so this skips users who already
    * hold this device's restore credential, from [create] or from signing in with it, until [clear]
-   * removes it. It also skips instances where passkeys are not a first factor, because the restore
-   * credential could not sign anyone in there, and devices where this install cannot record the
-   * restore credential it created.
+   * removes it. When the passkey that restore credential signs in with is no longer on the user's
+   * account, because it was deleted or because Clerk revoked it when its sessions signed out, a new
+   * one is created in its place. It also skips instances where passkeys are not a first factor,
+   * because the restore credential could not sign anyone in there, and devices where this install
+   * cannot record the restore credential it created.
    */
   @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
   public suspend fun createIfMissing(): ClerkResult<Unit, ClerkErrorResponse> = singleFlight {
@@ -232,18 +234,75 @@ public object RestoreCredentials {
     val state = RestoreCredentialStore.read()
     val sessionId = Clerk.session?.id
     if (sessionId != null && sessionId == state.restoredSessionId) {
-      RestoreCredentialStore.update { it.copy(deviceKeyUserId = userId, restoredSessionId = null) }
+      val usedPasskeyId = mostRecentlyUsedPasskeyId()
+      RestoreCredentialStore.update {
+        it.copy(
+          deviceKeyUserId = userId,
+          deviceKeyPasskeyId = usedPasskeyId,
+          restoredSessionId = null,
+        )
+      }
       ClerkLogger.d(
         "Skipping restore credential creation: this session used the restore credential."
       )
       return ClerkResult.success(Unit)
     }
     if (userId == state.deviceKeyUserId) {
-      ClerkLogger.d("Skipping restore credential creation: this device already has one.")
-      return ClerkResult.success(Unit)
+      val passkeyId =
+        state.deviceKeyPasskeyId ?: state.createdPasskey?.takeIf { it.userId == userId }?.passkeyId
+      if (passkeyId == null || Clerk.user?.passkeys.orEmpty().any { it.id == passkeyId }) {
+        ClerkLogger.d("Skipping restore credential creation: this device already has one.")
+        return ClerkResult.success(Unit)
+      }
+      when (val stillHeld = userStillHoldsPasskey(passkeyId)) {
+        is ClerkResult.Failure -> return stillHeld
+        is ClerkResult.Success ->
+          if (stillHeld.value) {
+            ClerkLogger.d("Skipping restore credential creation: this device already has one.")
+            return ClerkResult.success(Unit)
+          }
+      }
+      ClerkLogger.d("Replacing the restore credential: its passkey is gone from the account.")
+      // Forget the owner too, so a creation that fails is tried again on the next call.
+      RestoreCredentialStore.update { current ->
+        current.copy(
+          deviceKeyUserId = null,
+          deviceKeyPasskeyId = null,
+          createdPasskey = current.createdPasskey?.takeIf { it.passkeyId != passkeyId },
+        )
+      }
     }
     return createRecordingOwner(isCloudBackupEnabled = true)
   }
+
+  /**
+   * The passkey that signed this session in with the restore credential. Clerk does not say which
+   * passkey verified a sign-in, but it marks the passkey used, so it is the most recently used one.
+   * A wrong guess only delays noticing that the restore credential stopped working; it is never
+   * deleted on the strength of this guess.
+   */
+  private fun mostRecentlyUsedPasskeyId(): String? =
+    Clerk.user
+      ?.passkeys
+      .orEmpty()
+      .mapNotNull { passkey -> passkey.lastUsedAt?.let { passkey.id to it } }
+      .maxByOrNull { (_, lastUsedAt) -> lastUsedAt }
+      ?.first
+
+  /**
+   * Asks Clerk whether the signed-in user still has [passkeyId]. The user held in memory can lag
+   * behind a passkey this device just registered, so a passkey missing from it is checked again
+   * before the restore credential is replaced. Clerk leaves a revoked restore key out of the user's
+   * passkeys, so a missing passkey means the restore credential can no longer sign in.
+   */
+  private suspend fun userStillHoldsPasskey(
+    passkeyId: String
+  ): ClerkResult<Boolean, ClerkErrorResponse> =
+    when (val result = ClerkApi.user.getUser()) {
+      is ClerkResult.Success ->
+        ClerkResult.success(result.value.passkeys.any { it.id == passkeyId })
+      is ClerkResult.Failure -> result
+    }
 
   /**
    * Creates the restore credential with the owner recorded as unknown until the server verifies it,
@@ -253,8 +312,12 @@ public object RestoreCredentials {
   private suspend fun createRecordingOwner(
     isCloudBackupEnabled: Boolean
   ): ClerkResult<Unit, ClerkErrorResponse> {
-    val previousOwnerId = RestoreCredentialStore.read().deviceKeyUserId
-    if (!RestoreCredentialStore.update { it.copy(deviceKeyUserId = null) }) {
+    val previousState = RestoreCredentialStore.read()
+    val previousOwnerId = previousState.deviceKeyUserId
+    val previousPasskeyId = previousState.deviceKeyPasskeyId
+    if (
+      !RestoreCredentialStore.update { it.copy(deviceKeyUserId = null, deviceKeyPasskeyId = null) }
+    ) {
       ClerkLogger.w(
         "Skipping restore credential creation: this device cannot record who owns it, so a " +
           "sign-out could not tell whether to keep it."
@@ -267,7 +330,8 @@ public object RestoreCredentials {
     val forgetUser = {
       RestoreCredentialStore.update {
         when (progress) {
-          CreationProgress.NONE -> it.copy(deviceKeyUserId = previousOwnerId)
+          CreationProgress.NONE ->
+            it.copy(deviceKeyUserId = previousOwnerId, deviceKeyPasskeyId = previousPasskeyId)
           CreationProgress.CREDENTIAL_REQUESTED -> it.copy(deviceKeyUserId = null)
           CreationProgress.VERIFIED -> it
         }
@@ -347,6 +411,7 @@ public object RestoreCredentials {
             RestoreCredentialStore.update {
               it.copy(
                 deviceKeyUserId = userId,
+                deviceKeyPasskeyId = passkeyId,
                 createdPasskey = RestorePasskey(userId = userId, passkeyId = passkeyId),
               )
             }
@@ -385,7 +450,12 @@ public object RestoreCredentials {
 
   private suspend fun clearDeviceKey(): ClerkResult<Unit, ClerkErrorResponse> {
     RestoreCredentialStore.update {
-      it.copy(deviceKeyUserId = null, pendingSignInId = null, restoredSessionId = null)
+      it.copy(
+        deviceKeyUserId = null,
+        deviceKeyPasskeyId = null,
+        pendingSignInId = null,
+        restoredSessionId = null,
+      )
     }
     if (!isSupportedAndroidVersion) return ClerkResult.success(Unit)
     val context =

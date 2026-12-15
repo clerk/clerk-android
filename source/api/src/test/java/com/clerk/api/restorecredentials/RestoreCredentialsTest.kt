@@ -379,6 +379,119 @@ class RestoreCredentialsTest {
   }
 
   @Test
+  fun `createIfMissing replaces the restore credential once its passkey leaves the account`() =
+    runTest {
+      signedInAs("user_1")
+      stubSuccessfulCreate()
+      RestoreCredentials.createIfMissing()
+
+      signedInAs("user_1", passkeys = emptyList())
+      coEvery { userApi.getUser(any(), any()) } returns
+        ClerkResult.success(userWith("user_1", emptyList()))
+      val result = RestoreCredentials.createIfMissing()
+
+      assertTrue(result is ClerkResult.Success)
+      coVerify(exactly = 2) { userApi.createPasskey(any(), any()) }
+      coVerify(exactly = 0) { userApi.deletePasskey(any(), any()) }
+      val state = RestoreCredentialStore.read()
+      assertEquals("user_1", state.deviceKeyUserId)
+      assertEquals("passkey_2", state.deviceKeyPasskeyId)
+      assertEquals(RestorePasskey(userId = "user_1", passkeyId = "passkey_2"), state.createdPasskey)
+    }
+
+  @Test
+  fun `a failed replacement of a revoked restore credential is tried again`() = runTest {
+    signedInAs("user_1")
+    stubSuccessfulCreate()
+    RestoreCredentials.createIfMissing()
+
+    signedInAs("user_1", passkeys = emptyList())
+    coEvery { userApi.getUser(any(), any()) } returns
+      ClerkResult.success(userWith("user_1", emptyList()))
+    coEvery { userApi.createPasskey(any(), any()) } returns
+      ClerkResult.unknownFailure(IOException("offline"))
+    val failed = RestoreCredentials.createIfMissing()
+    coEvery { userApi.createPasskey(any(), any()) } returns
+      ClerkResult.success(preparedPasskey("passkey_2"))
+    val retried = RestoreCredentials.createIfMissing()
+
+    assertTrue(failed is ClerkResult.Failure)
+    assertTrue(retried is ClerkResult.Success)
+    coVerify(exactly = 3) { userApi.createPasskey(any(), any()) }
+    assertEquals("passkey_2", RestoreCredentialStore.read().deviceKeyPasskeyId)
+  }
+
+  @Test
+  fun `createIfMissing keeps the restore credential when only the user in memory lacks it`() =
+    runTest {
+      signedInAs("user_1")
+      stubSuccessfulCreate()
+      RestoreCredentials.createIfMissing()
+
+      signedInAs("user_1", passkeys = emptyList())
+      coEvery { userApi.getUser(any(), any()) } returns
+        ClerkResult.success(userWith("user_1", listOf(preparedPasskey("passkey_1"))))
+      val result = RestoreCredentials.createIfMissing()
+
+      assertTrue(result is ClerkResult.Success)
+      coVerify(exactly = 1) { userApi.createPasskey(any(), any()) }
+      assertEquals("passkey_1", RestoreCredentialStore.read().deviceKeyPasskeyId)
+    }
+
+  @Test
+  fun `createIfMissing keeps the restore credential when it cannot check the account`() = runTest {
+    signedInAs("user_1")
+    stubSuccessfulCreate()
+    RestoreCredentials.createIfMissing()
+
+    signedInAs("user_1", passkeys = emptyList())
+    coEvery { userApi.getUser(any(), any()) } returns
+      ClerkResult.unknownFailure(IOException("offline"))
+    val result = RestoreCredentials.createIfMissing()
+
+    assertTrue(result is ClerkResult.Failure)
+    coVerify(exactly = 1) { userApi.createPasskey(any(), any()) }
+    assertEquals("passkey_1", RestoreCredentialStore.read().deviceKeyPasskeyId)
+  }
+
+  @Test
+  fun `a restored device replaces its restore credential once that passkey is revoked`() = runTest {
+    signedOut()
+    stubRestoreCredential()
+    coEvery { signInApi.attemptFirstFactor("sign_in_1", any()) } returns
+      ClerkResult.success(
+        SignIn(
+          id = "sign_in_1",
+          status = SignIn.Status.COMPLETE,
+          createdSessionId = "session_restored",
+        )
+      )
+    stubSuccessfulCreate()
+    val restoreKey = preparedPasskey("passkey_restore", lastUsedAt = 2_000)
+    val otherPasskey = preparedPasskey("passkey_phone", lastUsedAt = 1_000)
+
+    RestoreCredentials.signInOnFirstLaunch()
+    signedInAs(
+      "user_1",
+      sessionId = "session_restored",
+      passkeys = listOf(otherPasskey, restoreKey),
+    )
+    RestoreCredentials.createIfMissing()
+
+    assertEquals("passkey_restore", RestoreCredentialStore.read().deviceKeyPasskeyId)
+    coVerify(exactly = 0) { userApi.createPasskey(any(), any()) }
+
+    signedInAs("user_1", sessionId = "session_restored", passkeys = listOf(otherPasskey))
+    coEvery { userApi.getUser(any(), any()) } returns
+      ClerkResult.success(userWith("user_1", listOf(otherPasskey)))
+    RestoreCredentials.createIfMissing()
+
+    coVerify(exactly = 1) { userApi.createPasskey(any(), any()) }
+    coVerify(exactly = 0) { userApi.deletePasskey(any(), any()) }
+    assertEquals("passkey_1", RestoreCredentialStore.read().deviceKeyPasskeyId)
+  }
+
+  @Test
   fun `createIfMissing skips instances where passkeys are not a first factor`() = runTest {
     signedInAs("user_1")
     every { Clerk.passkeyIsEnabled } returns true
@@ -564,12 +677,22 @@ class RestoreCredentialsTest {
     coVerify(exactly = 1) { signInApi.createSignIn(any()) }
   }
 
-  private fun signedInAs(userId: String, sessionId: String = session.id) {
+  private fun signedInAs(
+    userId: String,
+    sessionId: String = session.id,
+    passkeys: List<Passkey> = listOf(preparedPasskey("passkey_1"), preparedPasskey("passkey_2")),
+  ) {
     val signedInSession = session.copy(id = sessionId)
     every { Clerk.activeSession } returns signedInSession
     every { Clerk.session } returns signedInSession
-    every { Clerk.user } returns mockk<User>(relaxed = true) { every { id } returns userId }
+    every { Clerk.user } returns userWith(userId, passkeys)
   }
+
+  private fun userWith(userId: String, passkeys: List<Passkey>): User =
+    mockk(relaxed = true) {
+      every { id } returns userId
+      every { this@mockk.passkeys } returns passkeys
+    }
 
   private fun signedOut() {
     every { Clerk.activeSession } returns null
@@ -612,13 +735,14 @@ class RestoreCredentialsTest {
   private fun Throwable.suppressedIncludingRecoveredCause(): List<Throwable> =
     generateSequence(this) { it.cause }.flatMap { it.suppressed.asSequence() }.toList()
 
-  private fun preparedPasskey(id: String = "passkey_1"): Passkey {
+  private fun preparedPasskey(id: String = "passkey_1", lastUsedAt: Long? = null): Passkey {
     return Passkey(
       id = id,
       name = "Restore credential",
       verification = Verification(nonce = REGISTRATION_REQUEST_JSON),
       createdAt = 0,
       updatedAt = 0,
+      lastUsedAt = lastUsedAt,
     )
   }
 
