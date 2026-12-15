@@ -33,9 +33,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonNull
 
@@ -108,6 +110,40 @@ class OrganizationVerifiedDomainsViewModelTest {
 
     assertEquals(listOf(first, second), viewModel.state.value.domains)
     assertFalse(viewModel.state.value.hasNextPage)
+  }
+
+  @Test
+  fun `a load-more page that lands after a reload for another organization is dropped`() = runTest {
+    val organization = organization()
+    val other = organization(id = "org_2")
+    val first = domain(id = "dom_1", name = "example.com")
+    val second = domain(id = "dom_2", name = "clerk.com")
+    val otherDomain = domain(id = "dom_3", name = "other.com")
+    val secondPage = CompletableDeferred<ClerkPaginatedResponse<OrganizationDomain>>()
+    coEvery { organization.getDomains(limit = 1, offset = 0) } returns
+      ClerkResult.success(ClerkPaginatedResponse(data = listOf(first), totalCount = 2))
+    coEvery { organization.getDomains(limit = 1, offset = 1) } coAnswers
+      {
+        ClerkResult.success(secondPage.await())
+      }
+    coEvery { other.getDomains(limit = 1, offset = 0) } returns
+      ClerkResult.success(ClerkPaginatedResponse(data = listOf(otherDomain), totalCount = 1))
+
+    val viewModel = viewModel(pageSize = 1)
+    viewModel.load(organization = organization, membership = viewerMembership())
+    advanceUntilIdle()
+    viewModel.loadMoreDomains()
+    runCurrent()
+    viewModel.load(organization = other, membership = viewerMembership())
+    advanceUntilIdle()
+    secondPage.complete(ClerkPaginatedResponse(data = listOf(second), totalCount = 2))
+    advanceUntilIdle()
+
+    val state = viewModel.state.value
+    assertEquals(listOf(otherDomain), state.domains)
+    assertEquals(1, state.totalCount)
+    assertFalse(state.hasNextPage)
+    assertFalse(state.isLoadingMore)
   }
 
   @Test
