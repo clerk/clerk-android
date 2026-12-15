@@ -75,7 +75,7 @@ class PasskeyCreationServiceTest {
   fun `createPasskey succeeds when all operations are successful`() = runTest {
     val verifiedPasskey = passkey.copy(id = "verified-passkey")
     stubRegistrationResponse(REGISTRATION_JSON)
-    coEvery { mockUserApi.createPasskey(any()) } returns ClerkResult.success(passkey)
+    coEvery { mockUserApi.createPasskey(any(), any()) } returns ClerkResult.success(passkey)
     coEvery { mockCredentialManager.createCredential(any(), any()) } returns
       mockCreateCredentialResponse
     coEvery {
@@ -91,6 +91,7 @@ class PasskeyCreationServiceTest {
 
     assertTrue(result is ClerkResult.Success)
     assertSame(verifiedPasskey, (result as ClerkResult.Success).value)
+    coVerify(exactly = 1) { mockUserApi.createPasskey(restoreKey = null, sessionId = any()) }
     coVerify(exactly = 1) { mockCredentialManager.createCredential(mockActivity, any()) }
     coVerify(exactly = 1) {
       mockUserApi.attemptPasskeyVerification(
@@ -108,7 +109,8 @@ class PasskeyCreationServiceTest {
       Error(code = "test_error", message = "Test error", longMessage = "Test error occurred")
     val errorResponse = ClerkErrorResponse(errors = listOf(error), clerkTraceId = "test-trace")
 
-    coEvery { mockUserApi.createPasskey(any()) } returns ClerkResult.apiFailure(errorResponse)
+    coEvery { mockUserApi.createPasskey(any(), any()) } returns
+      ClerkResult.apiFailure(errorResponse)
 
     val result = PasskeyCreationService.createPasskey()
 
@@ -135,7 +137,8 @@ class PasskeyCreationServiceTest {
         meta = JsonObject(mapOf("client_id" to JsonPrimitive("client_in_meta"))),
         clerkTraceId = "trace_secret",
       )
-    coEvery { mockUserApi.createPasskey(any()) } returns ClerkResult.apiFailure(errorResponse)
+    coEvery { mockUserApi.createPasskey(any(), any()) } returns
+      ClerkResult.apiFailure(errorResponse)
     ShadowLog.clear()
 
     PasskeyCreationService.createPasskey()
@@ -159,7 +162,7 @@ class PasskeyCreationServiceTest {
   fun `createPasskey uses correct request JSON`() = runTest {
     val requestSlot = slot<CreatePublicKeyCredentialRequest>()
     stubRegistrationResponse(REGISTRATION_JSON)
-    coEvery { mockUserApi.createPasskey(any()) } returns ClerkResult.success(passkey)
+    coEvery { mockUserApi.createPasskey(any(), any()) } returns ClerkResult.success(passkey)
     coEvery { mockCredentialManager.createCredential(mockActivity, capture(requestSlot)) } returns
       mockCreateCredentialResponse
     coEvery { mockUserApi.attemptPasskeyVerification(any(), any(), any(), any()) } returns
@@ -176,7 +179,7 @@ class PasskeyCreationServiceTest {
     runTest {
       val publicKeyCredentialSlot = slot<String>()
       stubRegistrationResponse(REGISTRATION_JSON)
-      coEvery { mockUserApi.createPasskey(any()) } returns ClerkResult.success(passkey)
+      coEvery { mockUserApi.createPasskey(any(), any()) } returns ClerkResult.success(passkey)
       coEvery { mockCredentialManager.createCredential(any(), any()) } returns
         mockCreateCredentialResponse
       coEvery {
@@ -214,7 +217,7 @@ class PasskeyCreationServiceTest {
 
   @Test
   fun `createPasskey handles cancellation without surfacing unknown failure`() = runTest {
-    coEvery { mockUserApi.createPasskey(any()) } returns ClerkResult.success(passkey)
+    coEvery { mockUserApi.createPasskey(any(), any()) } returns ClerkResult.success(passkey)
     coEvery { mockCredentialManager.createCredential(any(), any()) } throws
       CreateCredentialCancellationException()
 
@@ -235,7 +238,7 @@ class PasskeyCreationServiceTest {
 
     assertTrue(result is ClerkResult.Failure)
     assertTrue((result as ClerkResult.Failure).throwable is CredentialFlowException.MissingActivity)
-    coVerify(exactly = 0) { mockUserApi.createPasskey(any()) }
+    coVerify(exactly = 0) { mockUserApi.createPasskey(any(), any()) }
     coVerify(exactly = 0) { mockCredentialManager.createCredential(any(), any()) }
   }
 
@@ -249,7 +252,7 @@ class PasskeyCreationServiceTest {
       )
     val errorResponse = ClerkErrorResponse(errors = listOf(error), clerkTraceId = "test-trace")
     stubRegistrationResponse(REGISTRATION_JSON)
-    coEvery { mockUserApi.createPasskey(any()) } returns ClerkResult.success(passkey)
+    coEvery { mockUserApi.createPasskey(any(), any()) } returns ClerkResult.success(passkey)
     coEvery { mockCredentialManager.createCredential(any(), any()) } returns
       mockCreateCredentialResponse
     coEvery { mockUserApi.attemptPasskeyVerification(any(), any(), any(), any()) } returns
@@ -264,7 +267,7 @@ class PasskeyCreationServiceTest {
   @Test
   fun `createPasskey fails without verifying when bundle is missing registration JSON`() = runTest {
     stubRegistrationResponse(null)
-    coEvery { mockUserApi.createPasskey(any()) } returns ClerkResult.success(passkey)
+    coEvery { mockUserApi.createPasskey(any(), any()) } returns ClerkResult.success(passkey)
     coEvery { mockCredentialManager.createCredential(any(), any()) } returns
       mockCreateCredentialResponse
 
@@ -282,7 +285,7 @@ class PasskeyCreationServiceTest {
   @Test
   fun `createPasskey handles credential manager exception`() = runTest {
     val exception = RuntimeException("Credential creation failed")
-    coEvery { mockUserApi.createPasskey(any()) } returns ClerkResult.success(passkey)
+    coEvery { mockUserApi.createPasskey(any(), any()) } returns ClerkResult.success(passkey)
     coEvery { mockCredentialManager.createCredential(any(), any()) } throws exception
 
     val result = PasskeyCreationService.createPasskey()

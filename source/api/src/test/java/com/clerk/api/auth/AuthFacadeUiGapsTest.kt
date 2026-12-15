@@ -58,16 +58,30 @@ class AuthFacadeUiGapsTest {
   }
 
   @Test
-  fun `signInWithOAuth forwards transferable and redirectUrl`() = runTest {
+  fun `signInWithOAuth forwards transferable, redirectUrl and unsafe metadata`() = runTest {
     mockkObject(SSOService)
     coEvery {
-      SSOService.authenticateWithRedirect(any(), any(), any(), any(), any(), any())
+      SSOService.authenticateWithRedirect(any(), any(), any(), any(), any(), any(), any(), any())
     } returns ClerkResult.success(oauthResult)
 
-    Auth().signInWithOAuth(OAuthProvider.GOOGLE, transferable = false, redirectUrl = REDIRECT)
+    Auth()
+      .signInWithOAuth(
+        OAuthProvider.GOOGLE,
+        transferable = false,
+        redirectUrl = REDIRECT,
+        unsafeMetadata = METADATA,
+      )
 
     coVerify(exactly = 1) {
-      SSOService.authenticateWithRedirect("oauth_google", REDIRECT, null, null, null, false)
+      SSOService.authenticateWithRedirect(
+        "oauth_google",
+        REDIRECT,
+        null,
+        null,
+        null,
+        false,
+        unsafeMetadata = METADATA,
+      )
     }
   }
 
@@ -109,14 +123,16 @@ class AuthFacadeUiGapsTest {
   }
 
   @Test
-  fun `signInWithGoogleOneTap forwards transferable`() = runTest {
+  fun `signInWithGoogleOneTap forwards transferable and unsafe metadata`() = runTest {
     mockkConstructor(GoogleSignInService::class)
-    coEvery { anyConstructed<GoogleSignInService>().signInWithGoogle(false) } returns
+    coEvery { anyConstructed<GoogleSignInService>().signInWithGoogle(any(), any()) } returns
       ClerkResult.success(oauthResult)
 
-    Auth().signInWithGoogleOneTap(transferable = false)
+    Auth().signInWithGoogleOneTap(transferable = false, unsafeMetadata = METADATA)
 
-    coVerify(exactly = 1) { anyConstructed<GoogleSignInService>().signInWithGoogle(false) }
+    coVerify(exactly = 1) {
+      anyConstructed<GoogleSignInService>().signInWithGoogle(false, METADATA)
+    }
   }
 
   @Test
@@ -138,7 +154,7 @@ class AuthFacadeUiGapsTest {
       coEvery { signInApi.prepareSignInFirstFactor(any(), any()) } returns
         ClerkResult.success(prepared)
       coEvery {
-        SSOService.authenticateWithPreparedRedirect(any(), any(), any(), any(), any())
+        SSOService.authenticateWithPreparedRedirect(any(), any(), any(), any(), any(), any())
       } returns ClerkResult.success(oauthResult)
 
       val result =
@@ -147,6 +163,7 @@ class AuthFacadeUiGapsTest {
           transferable = false,
           redirectUrl = REDIRECT,
           legalAccepted = true,
+          unsafeMetadata = METADATA,
         )
 
       assertTrue(result is ClerkResult.Success)
@@ -157,7 +174,14 @@ class AuthFacadeUiGapsTest {
         )
       }
       coVerify(exactly = 1) {
-        SSOService.authenticateWithPreparedRedirect(EXTERNAL_URL, false, any(), any(), true)
+        SSOService.authenticateWithPreparedRedirect(
+          EXTERNAL_URL,
+          false,
+          any(),
+          any(),
+          true,
+          METADATA,
+        )
       }
     }
 
@@ -167,10 +191,10 @@ class AuthFacadeUiGapsTest {
     coEvery { signInApi.prepareSignInFirstFactor(any(), any()) } returns
       ClerkResult.success(signIn.withRedirectUrl())
     coEvery {
-      SSOService.authenticateWithPreparedRedirect(any(), any(), any(), any(), any())
+      SSOService.authenticateWithPreparedRedirect(any(), any(), any(), any(), any(), any())
     } returns ClerkResult.success(oauthResult)
 
-    signIn.authenticateWithEnterpriseSso(redirectUrl = REDIRECT)
+    signIn.authenticateWithEnterpriseSso(redirectUrl = REDIRECT, unsafeMetadata = METADATA)
 
     coVerify(exactly = 1) {
       signInApi.prepareSignInFirstFactor(
@@ -179,7 +203,7 @@ class AuthFacadeUiGapsTest {
       )
     }
     coVerify(exactly = 1) {
-      SSOService.authenticateWithPreparedRedirect(EXTERNAL_URL, true, any(), any(), null)
+      SSOService.authenticateWithPreparedRedirect(EXTERNAL_URL, true, any(), any(), null, METADATA)
     }
   }
 
@@ -296,16 +320,16 @@ class AuthFacadeUiGapsTest {
   }
 
   @Test
-  fun `enterprise SSO forwards transferable and redirectUrl`() = runTest {
+  fun `enterprise SSO forwards transferable, redirectUrl and unsafe metadata`() = runTest {
     mockkObject(SSOService)
     coEvery {
-      SSOService.authenticateWithRedirect(any(), any(), any(), any(), any(), any())
+      SSOService.authenticateWithRedirect(any(), any(), any(), any(), any(), any(), any(), any())
     } returns ClerkResult.success(oauthResult)
     coEvery {
       SSOService.authenticateSignUpWithRedirect(any(), any(), any(), any(), any(), any())
     } returns ClerkResult.success(OAuthResult(signUp = mockk<SignUp>(relaxed = true)))
 
-    Auth().signInWithEnterpriseSso(transferable = false) {
+    Auth().signInWithEnterpriseSso(transferable = false, unsafeMetadata = METADATA) {
       email = "user@company.com"
       redirectUrl = REDIRECT
     }
@@ -322,6 +346,7 @@ class AuthFacadeUiGapsTest {
         "user@company.com",
         null,
         false,
+        unsafeMetadata = METADATA,
       )
     }
     coVerify(exactly = 1) {
@@ -370,5 +395,6 @@ class AuthFacadeUiGapsTest {
     const val SIGN_IN_ID = "sign_in_123"
     const val REDIRECT = "com.example.app://callback"
     const val EXTERNAL_URL = "https://accounts.example.com/sso"
+    val METADATA = mapOf<String, Any>("plan" to "pro")
   }
 }
