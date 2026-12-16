@@ -131,22 +131,22 @@ internal class Reverifier(
     suspend (
       SessionVerification.Level,
       SignedInIdentity,
-      signOutOfOtherSessionsOnReset: Boolean,
+      callerPasswordReset: ReverificationResult.PasswordReset?,
     ) -> ReverificationOutcome,
-  private val signOutOfOtherSessionsOnReset: Boolean = false,
+  private val callerPasswordReset: ReverificationResult.PasswordReset? = null,
 ) {
   constructor(
     currentIdentity: () -> SignedInIdentity,
     present: suspend (SessionVerification.Level, SignedInIdentity) -> ReverificationOutcome,
   ) : this(currentIdentity, { level, identity, _ -> present(level, identity) })
 
-  fun signingOutOfOtherSessionsOnReset(signOut: Boolean): Reverifier =
-    Reverifier(currentIdentity, presentScreen, signOut)
+  fun resettingPassword(to: ReverificationResult.PasswordReset): Reverifier =
+    Reverifier(currentIdentity, presentScreen, to)
 
   private suspend fun present(
     level: SessionVerification.Level,
     identity: SignedInIdentity,
-  ): ReverificationOutcome = presentScreen(level, identity, signOutOfOtherSessionsOnReset)
+  ): ReverificationOutcome = presentScreen(level, identity, callerPasswordReset)
 
   suspend fun verify(
     reverification: ReverificationConfig

@@ -43,7 +43,7 @@ internal fun ReverificationView(
   sessionId: String?,
   onVerified: (sessionId: String, result: ReverificationResult) -> Unit,
   onClose: () -> Unit,
-  signOutOfOtherSessions: Boolean = false,
+  callerPasswordReset: ReverificationResult.PasswordReset? = null,
 ) {
   ClerkThemeOverrideProvider(clerkTheme = null) {
     ClerkMaterialTheme {
@@ -55,7 +55,7 @@ internal fun ReverificationView(
               .background(ClerkMaterialTheme.colors.background),
           background = DevelopmentModeWarningBackground.White,
         ) {
-          ReverificationContent(level, sessionId, signOutOfOtherSessions, onVerified, onClose)
+          ReverificationContent(level, sessionId, callerPasswordReset, onVerified, onClose)
         }
       }
     }
@@ -67,15 +67,11 @@ internal fun ReverificationView(
 private fun ReverificationContent(
   level: SessionVerification.Level,
   requestSessionId: String?,
-  signOutOfOtherSessions: Boolean,
+  callerPasswordReset: ReverificationResult.PasswordReset?,
   onVerified: (sessionId: String, result: ReverificationResult) -> Unit,
   onClose: () -> Unit,
   viewModel: ReverificationViewModel = viewModel {
-    ReverificationViewModel(
-      level,
-      requestSessionId,
-      signOutOfOtherSessions = signOutOfOtherSessions,
-    )
+    ReverificationViewModel(level, requestSessionId, callerPasswordReset = callerPasswordReset)
   },
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -193,6 +189,7 @@ private fun NewPasswordView(
     newPassword = state.newPassword.password,
     confirmNewPassword = state.newPassword.confirmation,
     signOutOfOtherSessions = state.newPassword.signOutOfOtherSessions,
+    showsSignOutOfOtherSessions = !viewModel.callerChoseNewPassword,
     error = state.newPassword.error,
     onNewPasswordChange = viewModel::updateNewPassword,
     onConfirmNewPasswordChange = viewModel::updateNewPasswordConfirmation,
@@ -260,6 +257,7 @@ private fun FactorView(
         chrome = chrome,
         factor = factor,
         codeState = state.codeState,
+        savesNewPassword = factor.isResetPasswordFactor && flow.callerChoseNewPassword,
         onCodeChange = screen::updateCode,
         onResend = screen::resendCode,
         onUseAnotherMethod = onUseAnotherMethod,
@@ -277,6 +275,7 @@ private fun PasswordFactorView(
   chrome: ReverificationChrome,
   onUseAnotherMethod: (() -> Unit)?,
 ) {
+  val flowState by flow.state.collectAsStateWithLifecycle()
   val resetFactor = flow.resetPasswordFactor
   val reason = state.passwordResetReason
   ReverificationPasswordScreen(
@@ -287,10 +286,11 @@ private fun PasswordFactorView(
     onSubmit = screen::verifyPassword,
     onResetPassword =
       if (resetFactor != null && reason != null) {
-        { flow.navigate(ReverificationDestination.NewPassword(resetFactor, reason)) }
+        { flow.startPasswordReset(resetFactor, reason) }
       } else {
         null
       },
     onUseAnotherMethod = onUseAnotherMethod,
+    savesNewPasswordWith = resetFactor?.takeIf { flowState.resetsWithCallersPassword },
   )
 }

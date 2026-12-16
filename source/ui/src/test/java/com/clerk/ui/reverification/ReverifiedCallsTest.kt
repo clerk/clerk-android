@@ -539,7 +539,7 @@ class ReverifiedCallEdgeCasesTest {
   private val fixture = GatedCallFixture(dispatcher)
   private var duringPresent: () -> Unit = {}
   private var screenResult = ReverificationResult()
-  private val signOutChoices = CopyOnWriteArrayList<Boolean>()
+  private val callerPasswordResets = CopyOnWriteArrayList<ReverificationResult.PasswordReset?>()
 
   @Before
   fun setUp() {
@@ -548,8 +548,8 @@ class ReverifiedCallEdgeCasesTest {
     every { Reverifier.shared } returns
       Reverifier(
         currentIdentity = { SignedInIdentity(clientId = "client_1", sessionId = "sess_1") },
-        presentScreen = { _, _, signOut ->
-          signOutChoices += signOut
+        presentScreen = { _, _, callerPasswordReset ->
+          callerPasswordResets += callerPasswordReset
           duringPresent()
           ReverificationOutcome.Verified(screenResult)
         },
@@ -585,7 +585,7 @@ class ReverifiedCallEdgeCasesTest {
     }
 
   @Test
-  fun changingThePasswordStartsTheScreensSignOutSwitchAtTheFormsChoice() =
+  fun changingThePasswordPassesTheFormsNewPasswordAndSignOutChoiceToTheScreen() =
     runTest(dispatcher) {
       coEvery { fixture.user.updatePassword(any()) } coAnswers { fixture.gated(fixture.user) }
 
@@ -596,11 +596,17 @@ class ReverifiedCallEdgeCasesTest {
         awaitUntil { viewModel.state.value == UserProfileChangePasswordViewModel.State.Success }
       }
 
-      assertEquals(listOf(true, false), signOutChoices.toList())
+      assertEquals(
+        listOf(
+          ReverificationResult.PasswordReset("new-password", signOutOfOtherSessions = true),
+          ReverificationResult.PasswordReset("new-password", signOutOfOtherSessions = false),
+        ),
+        callerPasswordResets.toList(),
+      )
     }
 
   @Test
-  fun otherGatedCallsStartTheScreensSignOutSwitchOff() =
+  fun otherGatedCallsPassNoNewPasswordToTheScreen() =
     runTest(dispatcher) {
       coEvery { fixture.user.updatePassword(any()) } coAnswers { fixture.gated(fixture.user) }
 
@@ -610,7 +616,7 @@ class ReverifiedCallEdgeCasesTest {
         )
       }
 
-      assertEquals(listOf(false), signOutChoices.toList())
+      assertEquals(listOf(null), callerPasswordResets.toList())
     }
 
   @Test

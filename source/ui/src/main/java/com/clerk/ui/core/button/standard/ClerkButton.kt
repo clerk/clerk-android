@@ -238,6 +238,7 @@ private fun ButtonContent(
       }
       text?.let {
         Text(
+          modifier = Modifier.weight(1f, fill = false),
           maxLines = 1,
           text = text,
           style = tokens.textStyle,

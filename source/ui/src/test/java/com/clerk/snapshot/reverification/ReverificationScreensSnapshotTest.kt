@@ -83,6 +83,47 @@ class ReverificationScreensSnapshotTest : BaseSnapshotTest() {
   }
 
   @Test
+  fun pwnedPasswordSavesTheFormsNewPassword() = snapshot {
+    ReverificationPasswordScreen(
+      chrome = it,
+      password = "password123",
+      state =
+        ReverificationScreenState(
+          fieldError = "Password has been found in an online data breach.",
+          passwordResetReason = PasswordResetReason.PWNED,
+        ),
+      onPasswordChange = {},
+      onSubmit = {},
+      onResetPassword = {},
+      onUseAnotherMethod = {},
+      savesNewPasswordWith =
+        Factor(
+          strategy = Strategy.ResetPasswordEmailCode.value,
+          safeIdentifier = "samantha.longname+clerk_test@example.com",
+        ),
+    )
+  }
+
+  @Test
+  fun compromisedPasswordSavesTheFormsNewPasswordBySms() = snapshot {
+    ReverificationPasswordScreen(
+      chrome = it,
+      password = "password123",
+      state =
+        ReverificationScreenState(
+          fieldError = "Your password may be compromised.",
+          passwordResetReason = PasswordResetReason.COMPROMISED,
+        ),
+      onPasswordChange = {},
+      onSubmit = {},
+      onResetPassword = {},
+      onUseAnotherMethod = {},
+      savesNewPasswordWith =
+        Factor(strategy = Strategy.ResetPasswordPhoneCode.value, safeIdentifier = "+15555550100"),
+    )
+  }
+
+  @Test
   fun emailCode() = snapshot {
     ReverificationCodeScreen(
       chrome = it,
@@ -132,6 +173,24 @@ class ReverificationScreensSnapshotTest : BaseSnapshotTest() {
         onCodeChange = {},
         onResend = {},
         onUseAnotherMethod = null,
+      )
+    }
+
+  @Test
+  fun resetPasswordCodeSavesTheFormsNewPassword() =
+    snapshot(canGoBack = true) {
+      ReverificationCodeScreen(
+        chrome = it,
+        factor =
+          Factor(
+            strategy = Strategy.ResetPasswordEmailCode.value,
+            safeIdentifier = "sam@clerk.dev",
+          ),
+        codeState = VerificationUiState.Idle,
+        onCodeChange = {},
+        onResend = {},
+        onUseAnotherMethod = null,
+        savesNewPassword = true,
       )
     }
 
@@ -188,6 +247,24 @@ class ReverificationScreensSnapshotTest : BaseSnapshotTest() {
         onConfirmNewPasswordChange = {},
         onSignOutOfOtherSessionsChange = {},
         onContinue = {},
+      )
+    }
+
+  @Test
+  fun newPasswordTheFormChoseWithoutTheSignOutSwitch() =
+    snapshot(canGoBack = true) {
+      ReverificationNewPasswordScreen(
+        chrome = it,
+        reason = PasswordResetReason.PWNED,
+        newPassword = "short",
+        confirmNewPassword = "short",
+        signOutOfOtherSessions = true,
+        error = "Passwords must be 8 characters or more.",
+        onNewPasswordChange = {},
+        onConfirmNewPasswordChange = {},
+        onSignOutOfOtherSessionsChange = {},
+        onContinue = {},
+        showsSignOutOfOtherSessions = false,
       )
     }
 

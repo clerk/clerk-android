@@ -37,7 +37,7 @@ internal class ReverificationActivity : ComponentActivity() {
       ReverificationView(
         level = request.level,
         sessionId = request.identity.sessionId,
-        signOutOfOtherSessions = request.signOutOfOtherSessionsOnReset,
+        callerPasswordReset = request.callerPasswordReset,
         onVerified = ::onVerified,
         onClose = ::finish,
       )

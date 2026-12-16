@@ -22,7 +22,7 @@ internal class ReverificationRequest(
   val id: String,
   val level: SessionVerification.Level,
   val identity: SignedInIdentity,
-  val signOutOfOtherSessionsOnReset: Boolean = false,
+  val callerPasswordReset: ReverificationResult.PasswordReset? = null,
 ) {
   internal val outcome = CompletableDeferred<ReverificationOutcome>()
   internal var waiters = 0
@@ -54,13 +54,13 @@ internal class ReverificationPresenter(
   suspend fun present(
     level: SessionVerification.Level,
     identity: SignedInIdentity,
-    signOutOfOtherSessionsOnReset: Boolean = false,
+    callerPasswordReset: ReverificationResult.PasswordReset? = null,
   ): ReverificationOutcome {
-    var step = nextStep(level, identity, signOutOfOtherSessionsOnReset)
+    var step = nextStep(level, identity, callerPasswordReset)
     while (step is Step.Wait) {
       step.request.awaitEnd()
       if (currentIdentity() != identity) return ReverificationOutcome.Cancelled
-      step = nextStep(level, identity, signOutOfOtherSessionsOnReset)
+      step = nextStep(level, identity, callerPasswordReset)
     }
     if (step is Step.Show) launch(step.request)
     return awaitOutcome(step.request)
@@ -87,7 +87,7 @@ internal class ReverificationPresenter(
   private fun nextStep(
     level: SessionVerification.Level,
     identity: SignedInIdentity,
-    signOutOfOtherSessionsOnReset: Boolean,
+    callerPasswordReset: ReverificationResult.PasswordReset?,
   ): Step =
     synchronized(lock) {
       val current = active
@@ -97,7 +97,7 @@ internal class ReverificationPresenter(
               UUID.randomUUID().toString(),
               level,
               identity,
-              signOutOfOtherSessionsOnReset,
+              callerPasswordReset,
             )
             .also {
               it.waiters = 1
