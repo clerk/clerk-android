@@ -5,6 +5,7 @@ import com.clerk.api.Clerk
 import com.clerk.api.network.model.client.Client
 import com.clerk.api.storage.StorageHelper
 import com.clerk.api.storage.StorageKey
+import java.util.Base64
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -158,6 +159,35 @@ class SharedSessionSyncCoordinatorTest {
   }
 
   @Test
+  fun `a sibling device token that carries cnf is not copied`() = runTest {
+    StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, "local-token")
+    val transport =
+      FakeTransport(
+        peers =
+          listOf(
+            snapshot(
+              deviceToken =
+                SharedSessionSyncSnapshot.DeviceTokenSnapshot(
+                  state = SharedSessionSyncSnapshot.State.SET,
+                  version = "shared-device",
+                  changedAtMillis = 200,
+                  value = BOUND_DEVICE_TOKEN,
+                )
+            )
+          )
+      )
+    val coordinator = coordinator(transport)
+    coordinator.start()
+
+    val changed = coordinator.reloadFromSharedStorage()
+
+    assertFalse(changed)
+    assertEquals("local-token", StorageHelper.loadValue(StorageKey.DEVICE_TOKEN))
+    assertNull(transport.local?.deviceToken)
+    coordinator.close()
+  }
+
+  @Test
   fun `local device token changes publish set and cleared revisions`() {
     val transport = FakeTransport()
     val coordinator = coordinator(transport)
@@ -246,5 +276,10 @@ class SharedSessionSyncCoordinatorTest {
 
   private companion object {
     const val INSTANCE_ID = "instance"
+    val BOUND_DEVICE_TOKEN =
+      listOf("""{"alg":"RS256"}""", """{"id":"client_bound","cnf":{"jkt":"0ZcOCORZNYy"}}""")
+        .joinToString(".", postfix = ".signature") {
+          Base64.getUrlEncoder().withoutPadding().encodeToString(it.toByteArray())
+        }
   }
 }
