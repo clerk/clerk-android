@@ -1,6 +1,7 @@
 package com.clerk.ui.userprofile.update
 
 import android.content.ContentResolver
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -64,13 +65,23 @@ internal class UpdateProfileViewModel(
   }
 
   fun uploadProfileImage(contentResolver: ContentResolver, cacheDir: File, uri: Uri) {
+    uploadCachedImage {
+      copyImageToCache(cacheDir) { file -> copyImage(contentResolver, uri, file) }
+    }
+  }
+
+  fun uploadProfileImage(cacheDir: File, bitmap: Bitmap) {
+    uploadCachedImage { copyImageToCache(cacheDir) { file -> writeBitmap(bitmap, file) } }
+  }
+
+  private fun uploadCachedImage(copyToCache: () -> File?) {
     guardUser({ _state.value = State.Error("User not authenticated") }) { user ->
       viewModelScope.launch {
         _state.value = State.Loading
         val pickedSessionId = Clerk.session?.id
         var copy: File? = null
         try {
-          withContext(ioDispatcher) { copy = copyImageToCache(contentResolver, cacheDir, uri) }
+          withContext(ioDispatcher) { copy = copyToCache() }
           val file = copy
           when {
             file == null -> _state.value = State.ImageUnreadable
@@ -98,29 +109,17 @@ internal class UpdateProfileViewModel(
       }
   }
 
-  private fun copyImageToCache(contentResolver: ContentResolver, cacheDir: File, uri: Uri): File? {
+  private fun copyImageToCache(cacheDir: File, write: (File) -> Boolean): File? {
     val directory = createTempDirectory(cacheDir) ?: return null
     val file = File(directory, PROFILE_IMAGE_FILE_NAME)
     var copied = false
     try {
-      copied = copyImage(contentResolver, uri, file)
+      copied = write(file)
     } finally {
       if (!copied) directory.deleteRecursively()
     }
     return file.takeIf { copied }
   }
-
-  private fun copyImage(contentResolver: ContentResolver, uri: Uri, file: File): Boolean =
-    try {
-      contentResolver.openInputStream(uri)?.use { input ->
-        file.outputStream().use { output -> input.copyTo(output) }
-        true
-      } ?: false
-    } catch (_: IOException) {
-      false
-    } catch (_: SecurityException) {
-      false
-    }
 
   fun save(firstName: String?, lastName: String?, username: String?) {
     _state.value = State.Loading
@@ -175,3 +174,26 @@ internal class UpdateProfileViewModel(
     data class Error(val message: String) : State
   }
 }
+
+private fun copyImage(contentResolver: ContentResolver, uri: Uri, file: File): Boolean =
+  try {
+    contentResolver.openInputStream(uri)?.use { input ->
+      file.outputStream().use { output -> input.copyTo(output) }
+      true
+    } ?: false
+  } catch (_: IOException) {
+    false
+  } catch (_: SecurityException) {
+    false
+  }
+
+private fun writeBitmap(bitmap: Bitmap, file: File): Boolean =
+  try {
+    file.outputStream().use { output ->
+      bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, output)
+    }
+  } catch (_: IOException) {
+    false
+  }
+
+private const val PNG_QUALITY = 100
