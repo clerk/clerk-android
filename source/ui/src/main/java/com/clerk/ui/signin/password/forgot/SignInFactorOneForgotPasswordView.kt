@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -89,6 +90,7 @@ private fun SignInFactorOneForgotPasswordViewImpl(
   val state by viewModel.state.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
 
+  val currentOnAuthComplete by rememberUpdatedState(onAuthComplete)
   LaunchedEffect(state, defaultErrorMessage) {
     when (val s = state) {
       is ResetPasswordViewState.Error -> {
@@ -104,11 +106,11 @@ private fun SignInFactorOneForgotPasswordViewImpl(
         viewModel.resetState()
       }
       is ResetPasswordViewState.Success.SignIn -> {
-        authState.setToStepForStatus(s.signIn, onAuthComplete = onAuthComplete)
+        authState.setToStepForStatus(s.signIn, onAuthComplete = currentOnAuthComplete)
         viewModel.resetState()
       }
       is ResetPasswordViewState.Success.SignUp -> {
-        authState.setToStepForStatus(s.signUp, onAuthComplete = onAuthComplete)
+        authState.setToStepForStatus(s.signUp, onAuthComplete = currentOnAuthComplete)
         viewModel.resetState()
       }
       else -> {}

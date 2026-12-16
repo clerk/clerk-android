@@ -7,6 +7,7 @@ import com.clerk.api.network.serialization.errorMessage
 import com.clerk.api.network.serialization.onFailure
 import com.clerk.api.network.serialization.onSuccess
 import com.clerk.ui.auth.isBiometricCredentialCancellation
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,7 +15,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal class BiometricCredentialEnrollmentViewModel : ViewModel() {
+internal class BiometricCredentialEnrollmentViewModel(
+  private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) : ViewModel() {
 
   private val _state = MutableStateFlow<State>(State.Idle)
   val state: StateFlow<State> = _state.asStateFlow()
@@ -27,7 +30,7 @@ internal class BiometricCredentialEnrollmentViewModel : ViewModel() {
   fun enroll(promptTitle: String, promptSubtitle: String?) {
     if (_state.value is State.Loading) return
     _state.value = State.Loading
-    viewModelScope.launch(Dispatchers.IO) {
+    viewModelScope.launch(ioDispatcher) {
       Clerk.biometricCredentials
         .enroll(
           identifierHint = Clerk.user?.biometricCredentialIdentifierHint,

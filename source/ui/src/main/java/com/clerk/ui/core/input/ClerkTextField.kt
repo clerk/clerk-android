@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,7 +90,8 @@ public fun ClerkTextField(
   val interactionSource = remember { MutableInteractionSource() }
   val isFocused by interactionSource.collectIsFocusedAsState()
 
-  LaunchedEffect(isFocused) { onFocusChange(isFocused) }
+  val currentOnFocusChange by rememberUpdatedState(onFocusChange)
+  LaunchedEffect(isFocused) { currentOnFocusChange(isFocused) }
 
   ClerkMaterialTheme(clerkTheme = clerkTheme) {
     val textFieldColors = getTextFieldColors()
@@ -187,14 +189,14 @@ private fun TrailingIcon(
   onClick: () -> Unit,
 ) {
 
-  if (trailingIcon != null || isError || visualTransformation is PasswordVisualTransformation) {
-    val resId =
-      when {
-        isError -> R.drawable.ic_warning
-        visualTransformation is PasswordVisualTransformation ->
-          if (isPasswordVisible) R.drawable.ic_hide else R.drawable.ic_show
-        else -> trailingIcon!!
-      }
+  val resId =
+    when {
+      isError -> R.drawable.ic_warning
+      visualTransformation is PasswordVisualTransformation ->
+        if (isPasswordVisible) R.drawable.ic_hide else R.drawable.ic_show
+      else -> trailingIcon
+    }
+  if (resId != null) {
     val contentDescription =
       if (visualTransformation is PasswordVisualTransformation && !isError) {
         stringResource(if (isPasswordVisible) R.string.hide_password else R.string.show_password)

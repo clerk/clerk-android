@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -48,10 +49,11 @@ private fun UserProfileAddPhoneViewImpl(
   val state by viewModel.state.collectAsStateWithLifecycle()
   val errorMessage = (state as? UserProfileAddPhoneViewModel.State.Error)?.message
 
+  val currentOnVerify by rememberUpdatedState(onVerify)
   LaunchedEffect(state) {
     if (state is UserProfileAddPhoneViewModel.State.Success) {
       val phoneNumber = (state as UserProfileAddPhoneViewModel.State.Success).phoneNumber
-      onVerify(Mode.Phone(phoneNumber))
+      currentOnVerify(Mode.Phone(phoneNumber))
       viewModel.resetState()
     }
   }

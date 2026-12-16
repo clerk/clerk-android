@@ -106,31 +106,31 @@ private fun UserProfileMfaAddTotpContent(
         style = ClerkMaterialTheme.typography.bodyMedium,
         color = ClerkMaterialTheme.colors.mutedForeground,
       )
-      ValueSection(
-        text = state.totpResource.secret!!,
-        onClick = {
-          scope.launch {
-            clipboard.setClipEntry(
-              ClipEntry(ClipData.newPlainText("", state.totpResource.secret).markSensitive())
-            )
-          }
-        },
-      )
+      state.totpResource.secret?.let { secret ->
+        ValueSection(
+          text = secret,
+          onClick = {
+            scope.launch {
+              clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("", secret).markSensitive()))
+            }
+          },
+        )
+      }
       Text(
         text = stringResource(R.string.alternatively_if_your_authenticator_supports_totp),
         style = ClerkMaterialTheme.typography.bodyMedium,
         color = ClerkMaterialTheme.colors.mutedForeground,
       )
-      ValueSection(
-        text = state.totpResource.uri!!,
-        onClick = {
-          scope.launch {
-            clipboard.setClipEntry(
-              ClipEntry(ClipData.newPlainText("", state.totpResource.uri).markSensitive())
-            )
-          }
-        },
-      )
+      state.totpResource.uri?.let { uri ->
+        ValueSection(
+          text = uri,
+          onClick = {
+            scope.launch {
+              clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("", uri).markSensitive()))
+            }
+          },
+        )
+      }
       ClerkButton(
         modifier = Modifier.fillMaxWidth(),
         text = stringResource(R.string.continue_text),

@@ -27,6 +27,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,10 +70,11 @@ internal fun OrganizationInviteMembersView(
   val snackbarHostState = remember { SnackbarHostState() }
 
   LaunchedEffect(organization.id) { viewModel.loadRoles(organization) }
+  val currentOnComplete by rememberUpdatedState(onComplete)
   LaunchedEffect(state.completion) {
     if (state.completion != null) {
       viewModel.clearCompletion()
-      onComplete()
+      currentOnComplete()
     }
   }
   LaunchedEffect(state.errorMessage) {

@@ -13,13 +13,16 @@ import com.clerk.api.session.SessionTaskKey
 import com.clerk.api.session.pendingTaskKey
 import com.clerk.ui.core.log.ClerkLog
 import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal class SessionTaskCreateOrganizationViewModel : ViewModel() {
+internal class SessionTaskCreateOrganizationViewModel(
+  private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) : ViewModel() {
 
   private val _state = MutableStateFlow(SessionTaskCreateOrganizationState())
   val state = _state.asStateFlow()
@@ -33,7 +36,7 @@ internal class SessionTaskCreateOrganizationViewModel : ViewModel() {
     if (_state.value.isLoading) return
 
     _state.value = _state.value.copy(isLoading = true, errorMessage = null)
-    viewModelScope.launch(Dispatchers.IO) {
+    viewModelScope.launch(ioDispatcher) {
       Organization.create(name = name, slug = slug)
         .onSuccess { organization ->
           uploadLogoIfNeeded(organization = organization, logoFile = logoFile)
