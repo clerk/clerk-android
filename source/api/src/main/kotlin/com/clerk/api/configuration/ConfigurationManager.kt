@@ -25,6 +25,7 @@ import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.network.serialization.fold
 import com.clerk.api.network.serialization.logSummary
 import com.clerk.api.redirect.RedirectCoordinator
+import com.clerk.api.restorecredentials.RestoreCredentials
 import com.clerk.api.session.GetTokenOptions
 import com.clerk.api.session.Session
 import com.clerk.api.session.SessionTokenFetcher
@@ -253,6 +254,7 @@ internal class ConfigurationManager(
       )
     if (!restoreLocalState(configuredVersion)) return@launch
     activeSessionWatchJob = startTokenRefreshWhenASessionBecomesActive()
+    scope.launch { RestoreCredentials.replaceDeviceKeyWhenItStops() }
     Clerk.biometricCredentials.retryPendingLocalCredentialCleanup()
     Clerk.sharedSessionSyncCoordinator?.reloadFromSharedStorage()
     val dataRefreshJob = async {
