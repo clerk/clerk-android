@@ -18,10 +18,14 @@ import io.mockk.unmockkAll
 import java.util.Base64
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -320,6 +324,105 @@ class SessionReverificationTokenTest {
     assertNull(waiter.await())
     coVerify(exactly = 1) { api.tokens(session.id, "org_123", any(), any()) }
   }
+
+  @Test
+  fun `a completed password verification fences the pre-reverification token`() = runTest {
+    coEvery { api.attemptFirstFactorVerification(session.id, any()) } returns
+      ClerkResult.success(verification(SessionVerification.Status.COMPLETE))
+
+    verifyFencesOldToken { session.verifyWithPassword("test-password") }
+  }
+
+  @Test
+  fun `a completed second factor code verification fences the pre-reverification token`() =
+    runTest {
+      coEvery { api.attemptSecondFactorVerification(session.id, any()) } returns
+        ClerkResult.success(verification(SessionVerification.Status.COMPLETE))
+
+      verifyFencesOldToken { session.verifyWithTOTP("424242") }
+    }
+
+  @Test
+  fun `a verification that completes after its caller is cancelled still fences the old token`() =
+    runTest {
+      lateinit var caller: Job
+      coEvery { api.attemptFirstFactorVerification(session.id, any()) } coAnswers
+        {
+          caller.cancel()
+          yield()
+          ClerkResult.success(verification(SessionVerification.Status.COMPLETE))
+        }
+
+      var callerContinued = false
+      verifyFencesOldToken {
+        caller = launch {
+          session.verifyWithPassword("test-password")
+          callerContinued = true
+        }
+        caller.join()
+        assertFalse(callerContinued)
+        ClerkResult.success(verification(SessionVerification.Status.COMPLETE))
+      }
+    }
+
+  @Test
+  fun `cancelling the caller cancels an in-flight verification and fences the old token`() =
+    runTest {
+      var requestCancelled = false
+      coEvery { api.attemptFirstFactorVerification(session.id, any()) } coAnswers
+        {
+          try {
+            awaitCancellation()
+          } finally {
+            requestCancelled = true
+          }
+        }
+
+      verifyFencesOldToken {
+        val caller = launch { session.verifyWithPassword("test-password") }
+        yield()
+        caller.cancel()
+        caller.join()
+        assertTrue(requestCancelled)
+        ClerkResult.success(verification(SessionVerification.Status.COMPLETE))
+      }
+    }
+
+  @Test
+  fun `a verification that still needs a second factor keeps the current token`() = runTest {
+    val oldToken = token(100)
+    updateSnapshot(oldToken)
+    coEvery { api.attemptFirstFactorVerification(session.id, any()) } returns
+      ClerkResult.success(verification(SessionVerification.Status.NEEDS_SECOND_FACTOR))
+
+    session.verifyWithEmailCode("424242")
+
+    assertEquals(oldToken, fetcher.getToken(session))
+    coVerify(exactly = 0) { api.tokens(any(), any(), any(), any()) }
+  }
+
+  private suspend fun verifyFencesOldToken(
+    verify: suspend () -> ClerkResult<SessionVerification, *>
+  ) {
+    val oldToken = token(100)
+    updateSnapshot(oldToken)
+    assertEquals(oldToken, fetcher.getToken(session))
+    val verifiedToken = token(200)
+    coEvery { api.tokens(session.id, "org_123", any(), "true") } returns
+      ClerkResult.success(verifiedToken)
+
+    verify()
+
+    assertEquals(verifiedToken, fetcher.getToken(session))
+    coVerify(exactly = 1) { api.tokens(session.id, "org_123", any(), "true") }
+  }
+
+  private fun verification(status: SessionVerification.Status): SessionVerification =
+    SessionVerification(
+      id = "sessver_123",
+      status = status,
+      level = SessionVerification.Level.FIRST_FACTOR,
+    )
 
   private fun updateSnapshot(token: TokenResource): Session {
     val updatedSession = session.copy(lastActiveToken = token)
