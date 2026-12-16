@@ -1,6 +1,6 @@
 # Session reverification
 
-A signed-in user who can't reverify with their password, such as one whose password showed up in a breach, reverifies the session with a reset password code sent to their verified email address instead. The same step sets a new password. The SDK has no prebuilt view for reverification, so the `:e2e` host has a small form of its own on the SDK's API.
+A signed-in user who can't reverify with their password, such as one whose password showed up in a breach, reverifies the session with a reset password code sent to their verified email address instead. The same step sets a new password. This recipe drives the SDK's API through a small form of the `:e2e` host's own, not the prebuilt reverification screen that `Clerk.reverify` opens, which no recipe covers yet.
 
 ## Sub-features
 
