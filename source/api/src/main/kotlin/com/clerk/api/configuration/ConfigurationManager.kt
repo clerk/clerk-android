@@ -349,6 +349,11 @@ internal class ConfigurationManager(
 
   suspend fun deleteDeviceKey(): Boolean = scope.async { deleteDeviceKeyNow() }.await()
 
+  suspend fun deviceBindingProof(method: String, url: String, authorization: String?): String? {
+    val signing = hostSigning ?: return null
+    return scope.async { signing.proof(method, url, authorization) }.await()
+  }
+
   private fun deleteDeviceKeyNow(): Boolean {
     val holder = deviceKeyHolder
     val context = context?.get()

@@ -57,11 +57,9 @@ import com.clerk.api.user.User
 import com.clerk.sdk.BuildConfig
 import java.lang.ref.WeakReference
 import java.util.UUID
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.withContext
 
 /**
  * Main entrypoint class for the Clerk SDK.
@@ -1150,10 +1148,7 @@ public object Clerk {
     method: String,
     url: String,
     authorization: String?,
-  ): String? {
-    val signing = configurationManager.hostSigning ?: return null
-    return withContext(Dispatchers.IO) { signing.proof(method, url, authorization) }
-  }
+  ): String? = configurationManager.deviceBindingProof(method, url, authorization)
 
   /**
    * Records the `Date` header of a Frontend API response that a framework host received, so the
