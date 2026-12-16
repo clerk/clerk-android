@@ -111,7 +111,7 @@ class SharedSessionSyncStartupTest {
   }
 
   @Test
-  fun `a synced token that carries cnf is dropped before any request`() {
+  fun `a synced token that carries cnf is never adopted, so requests keep the local token`() {
     StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, LOCAL_DEVICE_TOKEN)
     signInLocally()
     siblingPublishes(BOUND_SIBLING_DEVICE_TOKEN)
@@ -122,7 +122,7 @@ class SharedSessionSyncStartupTest {
     assertTrue(firstEnvironmentFetch.await(REQUEST_WAIT_SECONDS, TimeUnit.SECONDS))
     val sent = tokensSentBySessionTokenFetches + tokensSentByClientRequests
     assertFalse("requests sent $sent", BOUND_SIBLING_DEVICE_TOKEN in sent)
-    assertNull(StorageHelper.loadValue(StorageKey.DEVICE_TOKEN))
+    assertEquals(LOCAL_DEVICE_TOKEN, StorageHelper.loadValue(StorageKey.DEVICE_TOKEN))
   }
 
   @Test
