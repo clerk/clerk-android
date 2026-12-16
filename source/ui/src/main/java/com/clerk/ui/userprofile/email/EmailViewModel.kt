@@ -15,6 +15,7 @@ import com.clerk.api.user.update
 import com.clerk.ui.core.common.guardUser
 import com.clerk.ui.reverification.isReverificationCancelled
 import com.clerk.ui.reverification.reverify
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,7 +24,8 @@ import kotlinx.coroutines.launch
 private const val EMAIL_IMMUTABLE_MESSAGE =
   "Email addresses cannot be changed for this application."
 
-internal class EmailViewModel : ViewModel() {
+internal class EmailViewModel(private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO) :
+  ViewModel() {
 
   private val _state = MutableStateFlow<State>(State.Idle)
   val state = _state.asStateFlow()
@@ -35,7 +37,7 @@ internal class EmailViewModel : ViewModel() {
     }
     _state.value = State.Loading
     guardUser(userDoesNotExist = {}) { user ->
-      viewModelScope.launch(Dispatchers.IO) {
+      viewModelScope.launch(ioDispatcher) {
         Clerk.reverify { user.update(User.UpdateParams(primaryEmailAddressId = emailAddress.id)) }
           .onSuccess { _state.value = State.SetAsPrimary.Success }
           .onFailure { _state.value = failureState(it) }
@@ -49,7 +51,7 @@ internal class EmailViewModel : ViewModel() {
       return
     }
     _state.value = State.Loading
-    viewModelScope.launch(Dispatchers.IO) {
+    viewModelScope.launch(ioDispatcher) {
       Clerk.reverify { emailAddress.delete() }
         .onFailure { _state.value = failureState(it) }
         .onSuccess { _state.value = State.Remove.Success }

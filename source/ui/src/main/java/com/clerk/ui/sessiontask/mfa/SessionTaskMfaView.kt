@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -66,7 +67,8 @@ internal fun SessionTaskMfaView(
   LaunchedEffect(session?.id, session?.requiresForcedMfa, enrollmentInFlight) {
     showStep(viewModel.progress.value.stepFor(session?.id))
   }
-  LaunchedEffect(taskIsDone) { if (taskIsDone) onAuthComplete() }
+  val currentOnAuthComplete by rememberUpdatedState(onAuthComplete)
+  LaunchedEffect(taskIsDone) { if (taskIsDone) currentOnAuthComplete() }
   BackHandler(enabled = flowStep is FlowStep.BackupCodes) { showStep(FlowStep.ChooseMethod) }
 
   if (!Clerk.mfaPhoneCodeIsEnabled && !Clerk.mfaAuthenticatorAppIsEnabled) {

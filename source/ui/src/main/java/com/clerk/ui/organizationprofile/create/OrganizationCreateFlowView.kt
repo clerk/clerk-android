@@ -16,6 +16,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,17 +56,21 @@ internal fun OrganizationCreateFlowView(
   var inviteOrganization by remember { mutableStateOf<Organization?>(null) }
   val snackbarHostState = remember { SnackbarHostState() }
 
+  val currentOnComplete by rememberUpdatedState(onComplete)
+  val currentOnInviteMembers by rememberUpdatedState(onInviteMembers)
+  val currentSkipInvitationScreen by rememberUpdatedState(skipInvitationScreen)
   LaunchedEffect(state.createdOrganization) {
     val organization = state.createdOrganization ?: return@LaunchedEffect
     viewModel.clearCompletedCreate()
-    if (shouldShowPostCreateInviteStep(organization, skipInvitationScreen)) {
-      if (onInviteMembers != null) {
-        onInviteMembers(organization)
+    if (shouldShowPostCreateInviteStep(organization, currentSkipInvitationScreen)) {
+      val inviteMembers = currentOnInviteMembers
+      if (inviteMembers != null) {
+        inviteMembers(organization)
       } else {
         inviteOrganization = organization
       }
     } else {
-      onComplete()
+      currentOnComplete()
     }
   }
   LaunchedEffect(state.errorMessage) {

@@ -6,7 +6,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import com.clerk.ui.core.appbar.ClerkTopAppBar
 import com.clerk.ui.core.error.ClerkErrorSnackbar
@@ -23,10 +25,11 @@ internal fun SessionTaskOrganizationScaffold(
   content: @Composable (PaddingValues) -> Unit,
 ) {
   val snackbarHostState = remember { SnackbarHostState() }
+  val currentOnErrorShown by rememberUpdatedState(onErrorShown)
   LaunchedEffect(errorMessage) {
     if (errorMessage != null) {
       snackbarHostState.showSnackbar(errorMessage)
-      onErrorShown()
+      currentOnErrorShown()
     }
   }
 

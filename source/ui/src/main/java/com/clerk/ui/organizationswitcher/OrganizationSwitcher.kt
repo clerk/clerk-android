@@ -22,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -617,9 +618,11 @@ private fun OrganizationSwitcherEffects(
   onSessionChanged: () -> Unit,
 ) {
   val telemetry = LocalTelemetryCollector.current
-  LaunchedEffect(userId, sessionId) { onSessionChanged() }
+  val currentOnSessionChanged by rememberUpdatedState(onSessionChanged)
+  LaunchedEffect(userId, sessionId) { currentOnSessionChanged() }
+  val currentHasUser by rememberUpdatedState(hasUser)
   LaunchedEffect(userId) {
-    if (hasUser) telemetry.record(TelemetryEvents.viewDidAppear("OrganizationSwitcher"))
+    if (currentHasUser) telemetry.record(TelemetryEvents.viewDidAppear("OrganizationSwitcher"))
   }
 }
 

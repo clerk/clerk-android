@@ -22,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,26 +119,22 @@ private fun UserProfileMfaAddSmsViewImpl(
   val state by viewModel.state.collectAsStateWithLifecycle()
   var selectedNumber by remember { mutableStateOf<PhoneNumber?>(null) }
 
+  val currentOnDismiss by rememberUpdatedState(onDismiss)
+  val currentOnError by rememberUpdatedState(onError)
+  val currentOnNavigateToBackupCodes by rememberUpdatedState(onNavigateToBackupCodes)
   LaunchedEffect(state) {
-    when (state) {
+    when (val current = state) {
       is MfaAddSmsViewModel.State.Error -> {
-        if ((state as MfaAddSmsViewModel.State.Error).message != null) {
-          onError((state as MfaAddSmsViewModel.State.Error).message!!)
-        }
+        current.message?.let(currentOnError)
         selectedNumber = null
         viewModel.resetState()
       }
       is MfaAddSmsViewModel.State.Success -> {
-        if (
-          (state as MfaAddSmsViewModel.State.Success).phoneNumber.backupCodes != null &&
-            (state as MfaAddSmsViewModel.State.Success).phoneNumber.backupCodes?.isNotEmpty() ==
-              true
-        ) {
-          onNavigateToBackupCodes(
-            (state as MfaAddSmsViewModel.State.Success).phoneNumber.backupCodes!!
-          )
+        val backupCodes = current.phoneNumber.backupCodes
+        if (!backupCodes.isNullOrEmpty()) {
+          currentOnNavigateToBackupCodes(backupCodes)
         } else {
-          onDismiss()
+          currentOnDismiss()
         }
         selectedNumber = null
         viewModel.resetState()
@@ -208,7 +205,7 @@ private fun UserProfileMfaAddSmsContent(
             text = stringResource(R.string.continue_text),
             isLoading = isLoading,
             isEnabled = selectedNumber != null,
-            onClick = { onReserveForSecondFactor(selectedNumber!!) },
+            onClick = { selectedNumber?.let(onReserveForSecondFactor) },
           )
           Spacers.Vertical.Spacer24()
           ClerkTextButton(

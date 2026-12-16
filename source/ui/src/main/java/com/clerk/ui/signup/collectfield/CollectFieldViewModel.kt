@@ -9,13 +9,16 @@ import com.clerk.api.signup.update
 import com.clerk.ui.auth.AuthenticationViewState
 import com.clerk.ui.auth.guardSignUp
 import com.clerk.ui.core.log.ClerkLog
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal class CollectFieldViewModel : ViewModel() {
+internal class CollectFieldViewModel(
+  private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) : ViewModel() {
 
   private val _state = MutableStateFlow<AuthenticationViewState>(AuthenticationViewState.Idle)
   val state = _state.asStateFlow()
@@ -30,7 +33,7 @@ internal class CollectFieldViewModel : ViewModel() {
     guardSignUp(_state) { inProgressSignUp ->
       _state.value = AuthenticationViewState.Loading
 
-      viewModelScope.launch(Dispatchers.IO) {
+      viewModelScope.launch(ioDispatcher) {
         inProgressSignUp
           .update {
             when (collectField) {

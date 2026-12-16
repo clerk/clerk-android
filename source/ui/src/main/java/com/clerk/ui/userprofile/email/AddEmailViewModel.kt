@@ -11,6 +11,7 @@ import com.clerk.api.user.createEmailAddress
 import com.clerk.ui.core.common.guardUser
 import com.clerk.ui.reverification.isReverificationCancelled
 import com.clerk.ui.reverification.reverify
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,7 +20,8 @@ import kotlinx.coroutines.launch
 private const val ADD_EMAIL_IMMUTABLE_MESSAGE =
   "Email addresses cannot be changed for this application."
 
-internal class AddEmailViewModel : ViewModel() {
+internal class AddEmailViewModel(private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO) :
+  ViewModel() {
 
   private val _state = MutableStateFlow<State>(State.Idle)
   val state = _state.asStateFlow()
@@ -31,7 +33,7 @@ internal class AddEmailViewModel : ViewModel() {
     }
     _state.value = State.Loading
     guardUser(userDoesNotExist = { _state.value = State.Error("No current user found") }) { user ->
-      viewModelScope.launch(Dispatchers.IO) {
+      viewModelScope.launch(ioDispatcher) {
         Clerk.reverify { user.createEmailAddress(email) }
           .onSuccess { _state.value = State.Success(it) }
           .onFailure {
