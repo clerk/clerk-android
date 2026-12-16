@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -67,9 +68,10 @@ internal fun UserProfileExternalAccountRow(
   if (isInteractive && viewModel != null) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val currentOnError by rememberUpdatedState(onError)
     LaunchedEffect(state) {
       if (state is AddConnectedAccountViewModel.State.Error) {
-        onError(
+        currentOnError(
           (state as AddConnectedAccountViewModel.State.Error).message
             ?: context.getString(R.string.something_went_wrong_please_try_again)
         )

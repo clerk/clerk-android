@@ -100,6 +100,10 @@ mavenPublishing {
 }
 
 dependencies {
+  constraints {
+    implementation(libs.javax.inject)
+  }
+
   api(libs.kotlinx.serialization)
 
   implementation(platform(libs.compose.bom))

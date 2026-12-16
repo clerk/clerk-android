@@ -16,6 +16,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,6 +57,7 @@ import com.clerk.ui.core.scaffold.ClerkThemedAuthScaffold
 import com.clerk.ui.theme.ClerkMaterialTheme
 import com.clerk.ui.theme.ClerkThemeOverrideProvider
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -216,21 +218,22 @@ internal fun AuthStartViewImpl(
     Clerk.applicationName?.let { stringResource(R.string.app_uses_biometrics_to_sign_you_in, it) }
       ?: stringResource(R.string.use_biometrics_to_sign_in)
 
+  val currentOnAuthComplete by rememberUpdatedState(onAuthComplete)
   LaunchedEffect(state) {
     when (val s = state) {
       is AuthStartViewModel.AuthState.Success.SignInSuccess -> {
-        authState.setToStepForStatus(s.signIn, onAuthComplete = onAuthComplete)
+        authState.setToStepForStatus(s.signIn, onAuthComplete = currentOnAuthComplete)
         authStartViewModel.resetState()
       }
       is AuthStartViewModel.AuthState.Success.SignUpSuccess -> {
-        authState.setToStepForStatus(s.signUp, onAuthComplete = onAuthComplete)
+        authState.setToStepForStatus(s.signUp, onAuthComplete = currentOnAuthComplete)
         authStartViewModel.resetState()
       }
       is AuthStartViewModel.AuthState.OAuthState.SignInSuccess -> {
-        authState.setToStepForStatus(s.signIn, onAuthComplete = onAuthComplete)
+        authState.setToStepForStatus(s.signIn, onAuthComplete = currentOnAuthComplete)
       }
       is AuthStartViewModel.AuthState.OAuthState.SignUpSuccess -> {
-        authState.setToStepForStatus(s.signUp, onAuthComplete = onAuthComplete)
+        authState.setToStepForStatus(s.signUp, onAuthComplete = currentOnAuthComplete)
       }
       is AuthStartViewModel.AuthState.Error -> {
         snackbarHostState.showSnackbar(s.message ?: generic)
@@ -398,10 +401,12 @@ private fun dismissTrailingContent(
  * cleaning up stale local state when the server no longer recognizes it.
  */
 @Suppress("ReturnCount")
-private suspend fun resolveBiometricSignInAvailability(): Boolean {
+private suspend fun resolveBiometricSignInAvailability(
+  ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+): Boolean {
   if (Clerk.session?.status == Session.SessionStatus.ACTIVE) return false
   val localAvailability =
-    withContext(Dispatchers.IO) { Clerk.biometricCredentials.localAvailability() }
+    withContext(ioDispatcher) { Clerk.biometricCredentials.localAvailability() }
   if (!localAvailability.isAvailable) return false
 
   return when (Clerk.biometricCredentials.validateLocalCredentialIfPossible()) {

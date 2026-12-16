@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -69,7 +70,8 @@ private fun SignInFactorOneEmailLinkViewImpl(
   val snackbarHostState = remember { SnackbarHostState() }
   val state by viewModel.state.collectAsStateWithLifecycle()
 
-  LaunchedEffect(Unit) { viewModel.sendInitialLink(factor.emailAddressId) }
+  val currentFactor by rememberUpdatedState(factor)
+  LaunchedEffect(Unit) { viewModel.sendInitialLink(currentFactor.emailAddressId) }
   ObserveHostResume(onHostResumed = viewModel::onHostResumed)
 
   AuthStateEffects(

@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -203,11 +204,13 @@ private fun OrganizationProfileEffects(
   onComplete: () -> Unit,
 ) {
   val telemetry = LocalTelemetryCollector.current
+  val currentHasOrganization by rememberUpdatedState(hasOrganization)
+  val currentOnComplete by rememberUpdatedState(onComplete)
   LaunchedEffect(organizationId) {
-    if (hasOrganization) {
+    if (currentHasOrganization) {
       telemetry.record(TelemetryEvents.viewDidAppear("OrganizationProfileView"))
     } else {
-      onComplete()
+      currentOnComplete()
     }
   }
 }
