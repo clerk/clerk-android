@@ -98,7 +98,7 @@ class ReverificationViewTest {
       ReverificationView(
         level = SessionVerification.Level.FIRST_FACTOR,
         sessionId = "sess_1",
-        onVerified = {},
+        onVerified = { _, _ -> },
         onClose = {},
       )
     }
@@ -143,7 +143,7 @@ class ReverificationViewTest {
       ReverificationView(
         level = SessionVerification.Level.FIRST_FACTOR,
         sessionId = "sess_1",
-        onVerified = {},
+        onVerified = { _, _ -> },
         onClose = {},
       )
     }

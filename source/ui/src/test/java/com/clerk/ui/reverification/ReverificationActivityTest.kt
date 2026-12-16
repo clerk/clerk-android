@@ -103,14 +103,14 @@ class ReverificationActivityTest {
     val screen = launchStartedScreen()
     hostController.pause()
 
-    screen.onVerified("sess_1")
+    screen.onVerified("sess_1", ReverificationResult())
     ShadowLooper.idleMainLooper()
 
     assertTrue(screen.isFinishing)
     assertFalse(outcome.isCompleted)
     hostController.resume()
     ShadowLooper.idleMainLooper()
-    assertEquals(ReverificationOutcome.VERIFIED, outcome.getCompleted())
+    assertEquals(ReverificationOutcome.Verified(), outcome.getCompleted())
   }
 
   @Test
@@ -120,13 +120,13 @@ class ReverificationActivityTest {
     val controller = launchStartedScreenController()
     hostController.pause()
 
-    controller.get().onVerified("sess_1")
+    controller.get().onVerified("sess_1", ReverificationResult())
     ShadowLooper.idleMainLooper()
     assertFalse(outcome.isCompleted)
     controller.pause().stop().destroy()
     ShadowLooper.idleMainLooper()
 
-    assertEquals(ReverificationOutcome.VERIFIED, outcome.getCompleted())
+    assertEquals(ReverificationOutcome.Verified(), outcome.getCompleted())
   }
 
   @Test
@@ -135,7 +135,7 @@ class ReverificationActivityTest {
 
     val outcome = present()
 
-    assertEquals(ReverificationOutcome.NOT_PRESENTED, outcome.getCompleted())
+    assertEquals(ReverificationOutcome.NotPresented, outcome.getCompleted())
   }
 
   @Test
@@ -146,7 +146,7 @@ class ReverificationActivityTest {
           SessionVerification.Level.SECOND_FACTOR,
           SignedInIdentity(clientId = "client_1", sessionId = "sess_1"),
         )
-        .also { it.outcome.complete(ReverificationOutcome.CANCELLED) }
+        .also { it.outcome.complete(ReverificationOutcome.Cancelled) }
 
     val shown = runBlocking { ActivityReverificationDisplay.show(request) }
 
@@ -175,7 +175,7 @@ class ReverificationActivityTest {
     ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
 
     assertTrue(controller.get().isFinishing)
-    assertEquals(ReverificationOutcome.CANCELLED, outcome.getCompleted())
+    assertEquals(ReverificationOutcome.Cancelled, outcome.getCompleted())
     controller.pause().stop().destroy()
   }
 
@@ -198,7 +198,7 @@ class ReverificationActivityTest {
     controller.pause().stop().destroy()
     ShadowLooper.idleMainLooper()
 
-    assertEquals(ReverificationOutcome.CANCELLED, outcome.getCompleted())
+    assertEquals(ReverificationOutcome.Cancelled, outcome.getCompleted())
   }
 
   @Test
@@ -225,7 +225,7 @@ class ReverificationActivityTest {
     closing.finish()
     ShadowLooper.idleMainLooper()
 
-    assertEquals(ReverificationOutcome.CANCELLED, first.getCompleted())
+    assertEquals(ReverificationOutcome.Cancelled, first.getCompleted())
     assertEquals(
       ReverificationActivity::class.java.name,
       shadowOf(closing).nextStartedActivity?.component?.className,
@@ -264,6 +264,6 @@ class ReverificationActivityTest {
 
     val outcome = present()
 
-    assertEquals(ReverificationOutcome.NOT_PRESENTED, outcome.getCompleted())
+    assertEquals(ReverificationOutcome.NotPresented, outcome.getCompleted())
   }
 }

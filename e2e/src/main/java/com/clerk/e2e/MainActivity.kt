@@ -19,6 +19,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -166,6 +167,7 @@ private fun SignedInHome(user: User, session: Session, open: (VerifyScreen) -> U
   TextAction("Reverify with a reset code", E2ETags.Home.RESET_PASSWORD_REVERIFICATION) {
     open(VerifyScreen.ResetPasswordReverification)
   }
+  key(session.id) { ReverificationActions() }
   TextAction("Native to Web SSO", E2ETags.Home.NATIVE_TO_WEB) { open(VerifyScreen.NativeToWeb) }
   TextAction("Sign out", E2ETags.Auth.SIGN_OUT) { scope.launch { Clerk.auth.signOut() } }
 }

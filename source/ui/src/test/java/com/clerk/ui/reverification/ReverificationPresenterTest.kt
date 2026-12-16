@@ -39,7 +39,7 @@ class ReverificationPresenterTest {
 
     presenter.complete(shown.single(), verifiedSessionId = "sess_1")
 
-    assertEquals(ReverificationOutcome.VERIFIED, caller.await())
+    assertEquals(ReverificationOutcome.Verified(), caller.await())
     assertNull(presenter.request(shown.single().id))
   }
 
@@ -49,7 +49,7 @@ class ReverificationPresenterTest {
 
     presenter.complete(shown.single(), verifiedSessionId = "sess_2")
 
-    assertEquals(ReverificationOutcome.CANCELLED, caller.await())
+    assertEquals(ReverificationOutcome.Cancelled, caller.await())
   }
 
   @Test
@@ -58,7 +58,7 @@ class ReverificationPresenterTest {
 
     presenter.dismiss(shown.single())
 
-    assertEquals(ReverificationOutcome.CANCELLED, caller.await())
+    assertEquals(ReverificationOutcome.Cancelled, caller.await())
   }
 
   @Test
@@ -68,13 +68,13 @@ class ReverificationPresenterTest {
     presenter.complete(shown.single(), verifiedSessionId = "sess_1")
     presenter.dismiss(shown.single())
 
-    assertEquals(ReverificationOutcome.VERIFIED, caller.await())
+    assertEquals(ReverificationOutcome.Verified(), caller.await())
   }
 
   @Test
   fun aScreenThatCannotShowReturnsNotPresentedAndFreesTheSlot() = runTest {
     canShow = false
-    assertEquals(ReverificationOutcome.NOT_PRESENTED, presentAsync().await())
+    assertEquals(ReverificationOutcome.NotPresented, presentAsync().await())
 
     canShow = true
     val retry = presentAsync()
@@ -93,9 +93,9 @@ class ReverificationPresenterTest {
 
     val outcome = failing.present(SessionVerification.Level.SECOND_FACTOR, identity)
 
-    assertEquals(ReverificationOutcome.NOT_PRESENTED, outcome)
+    assertEquals(ReverificationOutcome.NotPresented, outcome)
     assertEquals(
-      ReverificationOutcome.NOT_PRESENTED,
+      ReverificationOutcome.NotPresented,
       failing.present(SessionVerification.Level.SECOND_FACTOR, identity),
     )
   }
@@ -106,10 +106,14 @@ class ReverificationPresenterTest {
     val second = presentAsync()
 
     assertEquals(1, shown.size)
-    presenter.complete(shown.single(), verifiedSessionId = "sess_1")
+    val reset =
+      ReverificationResult(
+        ReverificationResult.PasswordReset("new-password", signOutOfOtherSessions = true)
+      )
+    presenter.complete(shown.single(), verifiedSessionId = "sess_1", result = reset)
 
-    assertEquals(ReverificationOutcome.VERIFIED, first.await())
-    assertEquals(ReverificationOutcome.VERIFIED, second.await())
+    assertEquals(ReverificationOutcome.Verified(reset), first.await())
+    assertEquals(ReverificationOutcome.Verified(reset), second.await())
   }
 
   @Test
@@ -121,9 +125,9 @@ class ReverificationPresenterTest {
     assertEquals(1, shown.size)
     presenter.complete(shown.single(), verifiedSessionId = "sess_1")
 
-    assertEquals(ReverificationOutcome.VERIFIED, multiFactor.await())
-    assertEquals(ReverificationOutcome.VERIFIED, secondFactor.await())
-    assertEquals(ReverificationOutcome.VERIFIED, firstFactor.await())
+    assertEquals(ReverificationOutcome.Verified(), multiFactor.await())
+    assertEquals(ReverificationOutcome.Verified(), secondFactor.await())
+    assertEquals(ReverificationOutcome.Verified(), firstFactor.await())
   }
 
   @Test
@@ -135,11 +139,11 @@ class ReverificationPresenterTest {
     presenter.dismiss(shown[0])
     runCurrent()
 
-    assertEquals(ReverificationOutcome.CANCELLED, first.await())
+    assertEquals(ReverificationOutcome.Cancelled, first.await())
     assertEquals(2, shown.size)
     assertEquals(SessionVerification.Level.MULTI_FACTOR, shown[1].level)
     presenter.complete(shown[1], verifiedSessionId = "sess_1")
-    assertEquals(ReverificationOutcome.VERIFIED, second.await())
+    assertEquals(ReverificationOutcome.Verified(), second.await())
   }
 
   @Test
@@ -152,8 +156,8 @@ class ReverificationPresenterTest {
     presenter.dismiss(shown[0])
     runCurrent()
 
-    assertEquals(ReverificationOutcome.CANCELLED, first.await())
-    assertEquals(ReverificationOutcome.CANCELLED, second.await())
+    assertEquals(ReverificationOutcome.Cancelled, first.await())
+    assertEquals(ReverificationOutcome.Cancelled, second.await())
     assertEquals(1, shown.size)
   }
 
@@ -171,7 +175,7 @@ class ReverificationPresenterTest {
     assertEquals("sess_2", shown[1].identity.sessionId)
     assertFalse(other.isCompleted)
     presenter.dismiss(shown[1])
-    assertEquals(ReverificationOutcome.CANCELLED, other.await())
+    assertEquals(ReverificationOutcome.Cancelled, other.await())
   }
 
   @Test
@@ -183,7 +187,7 @@ class ReverificationPresenterTest {
     runCurrent()
 
     assertTrue(request.isFinished)
-    assertEquals(ReverificationOutcome.CANCELLED, request.outcome.await())
+    assertEquals(ReverificationOutcome.Cancelled, request.outcome.await())
     assertNull(presenter.request(request.id))
   }
 
@@ -199,7 +203,7 @@ class ReverificationPresenterTest {
     assertFalse(request.isFinished)
     assertSame(request, presenter.request(request.id))
     presenter.complete(request, verifiedSessionId = "sess_1")
-    assertEquals(ReverificationOutcome.VERIFIED, second.await())
+    assertEquals(ReverificationOutcome.Verified(), second.await())
   }
 
   @Test
@@ -221,14 +225,14 @@ class ReverificationPresenterTest {
     caller.cancel()
     runCurrent()
 
-    assertEquals(ReverificationOutcome.CANCELLED, request.outcome.await())
+    assertEquals(ReverificationOutcome.Cancelled, request.outcome.await())
     assertNull(slowPresenter.request(request.id))
     opening.complete(true)
     val next = async { slowPresenter.present(SessionVerification.Level.SECOND_FACTOR, identity) }
     runCurrent()
     assertEquals(2, opened.size)
     slowPresenter.dismiss(opened[1])
-    assertEquals(ReverificationOutcome.CANCELLED, next.await())
+    assertEquals(ReverificationOutcome.Cancelled, next.await())
   }
 
   @Test
@@ -257,7 +261,7 @@ class ReverificationPresenterTest {
     val request = opened.single()
     assertFalse(request.isFinished)
     slowPresenter.complete(request, verifiedSessionId = "sess_1")
-    assertEquals(ReverificationOutcome.VERIFIED, second.await())
+    assertEquals(ReverificationOutcome.Verified(), second.await())
   }
 
   @Test

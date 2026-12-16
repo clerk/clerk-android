@@ -38,7 +38,7 @@ internal sealed interface ReverificationPhase {
 
   data class Failed(val message: String) : ReverificationPhase
 
-  data class Complete(val sessionId: String) : ReverificationPhase
+  data class Complete(val sessionId: String, val result: ReverificationResult) : ReverificationPhase
 }
 
 internal data class ReverificationEntry(val id: Int, val destination: ReverificationDestination)
@@ -61,6 +61,7 @@ internal data class ReverificationUiState(
 internal class ReverificationViewModel(
   private val level: SessionVerification.Level,
   private val sessionId: String?,
+  signOutOfOtherSessions: Boolean = false,
   private val currentSession: () -> Session? = { Clerk.session },
   private val prefersPassword: () -> Boolean = { Clerk.prefersPasswordSignIn },
   private val hasLocalBiometricCredential: () -> Boolean = {
@@ -68,7 +69,8 @@ internal class ReverificationViewModel(
   },
   private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
-  private val _state = MutableStateFlow(ReverificationUiState())
+  private val freshNewPassword = NewPasswordState(signOutOfOtherSessions = signOutOfOtherSessions)
+  private val _state = MutableStateFlow(ReverificationUiState(newPassword = freshNewPassword))
   val state: StateFlow<ReverificationUiState> = _state.asStateFlow()
 
   private var session: Session? = null
@@ -79,6 +81,7 @@ internal class ReverificationViewModel(
   private val challengeOrder = Mutex()
   private var challengeGeneration = 0
   private var currentCodeChallenge: String? = null
+  private var passwordReset: ReverificationResult.PasswordReset? = null
 
   init {
     viewModelScope.launch { start() }
@@ -109,7 +112,7 @@ internal class ReverificationViewModel(
       SessionVerification.Status.COMPLETE -> {
         val session = session ?: return
         session.fetchToken(GetTokenOptions(skipCache = true))
-        setPhase(ReverificationPhase.Complete(session.id))
+        setPhase(ReverificationPhase.Complete(session.id, ReverificationResult(passwordReset)))
       }
       SessionVerification.Status.UNKNOWN ->
         setPhase(ReverificationPhase.Failed(UNKNOWN_STATUS_MESSAGE))
@@ -123,7 +126,11 @@ internal class ReverificationViewModel(
       ReverificationFactors.startingFactor(availableFactors(stage), stage, prefersPassword())?.let {
         ReverificationDestination.FactorEntry(it, stage)
       } ?: ReverificationDestination.GetHelp
-    _state.update { it.withBackStack(listOf(entry(root))).copy(phase = ReverificationPhase.Ready) }
+    _state.update {
+      it
+        .withBackStack(freshNewPassword, listOf(entry(root)))
+        .copy(phase = ReverificationPhase.Ready)
+    }
   }
 
   suspend fun refreshBiometricAvailability() {
@@ -150,12 +157,12 @@ internal class ReverificationViewModel(
     get() = ReverificationFactors.resetPasswordFactor(verification?.supportedFirstFactors.orEmpty())
 
   fun navigate(destination: ReverificationDestination) {
-    _state.update { it.withBackStack(it.backStack + entry(destination)) }
+    _state.update { it.withBackStack(freshNewPassword, it.backStack + entry(destination)) }
   }
 
   fun navigateBack(): Boolean {
     if (_state.value.backStack.size <= 1) return false
-    _state.update { it.withBackStack(it.backStack.dropLast(1)) }
+    _state.update { it.withBackStack(freshNewPassword, it.backStack.dropLast(1)) }
     return true
   }
 
@@ -203,11 +210,19 @@ internal class ReverificationViewModel(
    * so a dropped success would leave the user stuck.
    */
   suspend fun attemptOutlivingScreen(
-    request: suspend (Session) -> ClerkResult<SessionVerification, ClerkErrorResponse>?
+    passwordReset: ReverificationResult.PasswordReset? = null,
+    request: suspend (Session) -> ClerkResult<SessionVerification, ClerkErrorResponse>?,
   ): ClerkResult<SessionVerification, ClerkErrorResponse>? {
     val session = session ?: return null
     return viewModelScope
-      .async { request(session)?.also { if (it is ClerkResult.Success) handle(it.value) } }
+      .async {
+        request(session)?.also {
+          if (it is ClerkResult.Success) {
+            if (passwordReset != null) this@ReverificationViewModel.passwordReset = passwordReset
+            handle(it.value)
+          }
+        }
+      }
       .await()
   }
 
@@ -275,10 +290,13 @@ internal class ReverificationViewModel(
   }
 }
 
-private fun ReverificationUiState.withBackStack(backStack: List<ReverificationEntry>) =
+private fun ReverificationUiState.withBackStack(
+  freshNewPassword: NewPasswordState,
+  backStack: List<ReverificationEntry>,
+) =
   copy(
     backStack = backStack,
     newPassword =
       if (backStack.any { it.destination is ReverificationDestination.NewPassword }) newPassword
-      else NewPasswordState(),
+      else freshNewPassword,
   )

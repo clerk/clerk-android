@@ -1,6 +1,6 @@
 # Session reverification
 
-A signed-in user who can't reverify with their password, such as one whose password showed up in a breach, reverifies the session with a reset password code sent to their verified email address instead. The same step sets a new password. This recipe drives the SDK's API through a small form of the `:e2e` host's own, not the prebuilt reverification screen that `Clerk.reverify` opens, which no recipe covers yet. The prebuilt views also wrap every Clerk API call that FAPI gates behind reverification in `Clerk.reverify`, in UserProfileView, OrganizationProfileView's delete, and AuthView's session tasks and biometric enrollment. The screen doesn't open from them yet, because FAPI doesn't ask native clients to reverify, so seeing it there takes a local patch that makes a call return `session_reverification_required`, as the last item under Gotchas describes.
+A signed-in user who can't reverify with their password, such as one whose password showed up in a breach, reverifies the session with a reset password code sent to their verified email address instead. The same step sets a new password. This recipe drives the SDK's API through a small form of the `:e2e` host's own, not the prebuilt reverification screen that `Clerk.reverify` opens, which no committed recipe covers yet. The prebuilt views also wrap every Clerk API call that FAPI gates behind reverification in `Clerk.reverify`, in UserProfileView, OrganizationProfileView's delete, and AuthView's session tasks and biometric enrollment. The screen doesn't open from them yet, because FAPI doesn't ask native clients to reverify, so seeing it there takes a local patch that makes a call return `session_reverification_required`, as the last item under Gotchas describes.
 
 ## Sub-features
 
@@ -9,6 +9,7 @@ A signed-in user who can't reverify with their password, such as one whose passw
 ## How to get to it (user POV)
 
 - Sign in and tap `Reverify with a reset code` on the home. The screen has `Send reset code`, then the address the code went to, a code field, a new password field, and `Verify and set password`. A completed reverification returns to the home.
+- The home's `Reverify 1FA` (`e2e.home.reverify.firstFactor`) opens the prebuilt screen through `Clerk.reverifyPassingResult`, around an action that asks for a first factor on its first run, so the screen opens however fresh the session is. `Require 1FA` (`e2e.home.requireRecentFirstFactor`) calls `Clerk.reverify` with a first factor within the last minute. That call always opens the screen at the requirement's level, the way clerk-js opens its modal, so it opens even right after a sign-in. The line under them (`e2e.home.reverificationResult`) then reads `Reverified`, `Reverified with a new password` when the user reset their password on the screen, or `Reverification cancelled`.
 
 ## Driving it with verify
 
@@ -20,6 +21,10 @@ Preconditions:
 - **Verify and set the password.** The spec fills `verify.resetPasswordReverification.code` with `CLERK_TEST_CODE` and `verify.resetPasswordReverification.newPassword` with `runPassword(host.runId)`, then taps `verify.resetPasswordReverification.verify`. The form returns to the home only when the verification's status is `complete`, so `host.expectSignedInAs(user)` proves it. Screenshot `reverified`.
 - **Sign in with the new password.** The spec signs out, opens `Sign in full screen`, fills `clerk.auth.start.identifier` with the user's email, taps `clerk.auth.start.continue`, fills `clerk.auth.signIn.password` with the new password, and taps `clerk.auth.signIn.continue`. The home shows the same user. The run never set that password any other way, so this proves the reverification set it. Screenshot `signed-in-with-new-password`.
 - **Proof.** `specs/features/session-reverification/reset-password-code.e2e.ts` passes.
+
+## States a spec cannot reach
+
+- **A password reset on the prebuilt screen.** `ReverificationFactorViewModel.kt` (`isResetPasswordFactor`) offers the reset only after Clerk rejects the password as breached or compromised, which a seeded user's generated password never is. A local patch that makes `Session.verifyWithPassword` return `form_password_pwned` for one fixed password reaches it, and the home then reads `Reverified with a new password` after the reset code. After such a reset, the change password screen in UserProfileView (`UserProfileChangePasswordViewModel.kt`) reloads the user instead of sending the change again, because Clerk already saved the reset password, as clerk-js does. Reaching that also takes a patch that makes the first `User.updatePassword` return `session_reverification_required`.
 
 ## Gotchas
 

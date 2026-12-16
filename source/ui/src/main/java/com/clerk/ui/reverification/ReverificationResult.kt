@@ -1,0 +1,23 @@
+package com.clerk.ui.reverification
+
+/**
+ * What happened on Clerk's reverification screen, returned by [reverify].
+ *
+ * @property passwordReset The password the user set on the screen, or `null` when they verified
+ *   without resetting it. The screen offers a reset when Clerk rejects the user's current password,
+ *   for example because it was found in a data breach. Clerk saves the new password when the user
+ *   verifies, so a retried password change shouldn't send it again: reload the user instead.
+ */
+public data class ReverificationResult(val passwordReset: PasswordReset? = null) {
+  /**
+   * A password the user reset on the reverification screen.
+   *
+   * @property newPassword The password the user set.
+   * @property signOutOfOtherSessions Whether the user chose to sign out of their other sessions
+   *   when they reset it.
+   */
+  public data class PasswordReset(val newPassword: String, val signOutOfOtherSessions: Boolean) {
+    override fun toString(): String =
+      "PasswordReset(newPassword=██, signOutOfOtherSessions=$signOutOfOtherSessions)"
+  }
+}

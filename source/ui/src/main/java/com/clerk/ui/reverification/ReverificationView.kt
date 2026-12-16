@@ -41,8 +41,9 @@ import kotlinx.collections.immutable.toImmutableList
 internal fun ReverificationView(
   level: SessionVerification.Level,
   sessionId: String?,
-  onVerified: (sessionId: String) -> Unit,
+  onVerified: (sessionId: String, result: ReverificationResult) -> Unit,
   onClose: () -> Unit,
+  signOutOfOtherSessions: Boolean = false,
 ) {
   ClerkThemeOverrideProvider(clerkTheme = null) {
     ClerkMaterialTheme {
@@ -54,7 +55,7 @@ internal fun ReverificationView(
               .background(ClerkMaterialTheme.colors.background),
           background = DevelopmentModeWarningBackground.White,
         ) {
-          ReverificationContent(level, sessionId, onVerified, onClose)
+          ReverificationContent(level, sessionId, signOutOfOtherSessions, onVerified, onClose)
         }
       }
     }
@@ -66,10 +67,15 @@ internal fun ReverificationView(
 private fun ReverificationContent(
   level: SessionVerification.Level,
   requestSessionId: String?,
-  onVerified: (sessionId: String) -> Unit,
+  signOutOfOtherSessions: Boolean,
+  onVerified: (sessionId: String, result: ReverificationResult) -> Unit,
   onClose: () -> Unit,
   viewModel: ReverificationViewModel = viewModel {
-    ReverificationViewModel(level, requestSessionId)
+    ReverificationViewModel(
+      level,
+      requestSessionId,
+      signOutOfOtherSessions = signOutOfOtherSessions,
+    )
   },
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -98,7 +104,7 @@ private fun ReverificationContent(
   }
   val phase = state.phase
   LaunchedEffect(phase) {
-    if (phase is ReverificationPhase.Complete) currentOnVerified(phase.sessionId)
+    if (phase is ReverificationPhase.Complete) currentOnVerified(phase.sessionId, phase.result)
   }
 
   val chrome =
