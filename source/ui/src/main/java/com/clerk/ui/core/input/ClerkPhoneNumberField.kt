@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -156,23 +157,26 @@ private fun CountryAutoDetectionEffect(
   val context = LocalContext.current
   val defaultCountry = PhoneInputUtils.getDefaultCountry()
 
+  val currentOnCountrySelected by rememberUpdatedState(onCountrySelected)
   LaunchedEffect(value) {
     if (value.isNotEmpty()) {
       val matchingCountry = findMatchingCountry(value, defaultCountry)
       if (matchingCountry != defaultCountry || value.startsWith(matchingCountry.getPhonePrefix)) {
-        onCountrySelected(matchingCountry)
+        currentOnCountrySelected(matchingCountry)
       }
     }
   }
 
+  val currentOnValueChange by rememberUpdatedState(onValueChange)
+  val currentValue by rememberUpdatedState(value)
   LaunchedEffect(Unit) {
     val detectedCountry = PhoneInputUtils.detectCountry(context)
-    if (detectedCountry != null && value.isEmpty()) {
-      onCountrySelected(detectedCountry)
-      onValueChange(detectedCountry.getPhonePrefix)
-    } else if (value.isEmpty()) {
-      onCountrySelected(defaultCountry)
-      onValueChange(defaultCountry.getPhonePrefix)
+    if (detectedCountry != null && currentValue.isEmpty()) {
+      currentOnCountrySelected(detectedCountry)
+      currentOnValueChange(detectedCountry.getPhonePrefix)
+    } else if (currentValue.isEmpty()) {
+      currentOnCountrySelected(defaultCountry)
+      currentOnValueChange(defaultCountry.getPhonePrefix)
     }
   }
 }

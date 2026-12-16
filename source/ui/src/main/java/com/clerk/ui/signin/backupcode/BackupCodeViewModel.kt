@@ -18,12 +18,13 @@ internal class BackupCodeViewModel : ViewModel() {
   val state = _state.asStateFlow()
 
   fun submit(backupCode: String) {
-    if (Clerk.auth.currentSignIn == null) {
-      _state.value = AuthenticationViewState.NotStarted
-      return
-    }
+    val inProgressSignIn =
+      Clerk.auth.currentSignIn
+        ?: run {
+          _state.value = AuthenticationViewState.NotStarted
+          return
+        }
     _state.value = AuthenticationViewState.Loading
-    val inProgressSignIn = Clerk.auth.currentSignIn!!
     viewModelScope.launch {
       inProgressSignIn
         .verifyMfaCode(backupCode, MfaType.BACKUP_CODE)

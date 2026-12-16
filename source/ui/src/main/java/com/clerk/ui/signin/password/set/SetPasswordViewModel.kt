@@ -8,13 +8,16 @@ import com.clerk.api.network.serialization.onSuccess
 import com.clerk.api.signin.verifyWithPassword
 import com.clerk.ui.auth.AuthenticationViewState
 import com.clerk.ui.auth.guardSignIn
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal class SetPasswordViewModel : ViewModel() {
+internal class SetPasswordViewModel(
+  private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) : ViewModel() {
 
   private val _state = MutableStateFlow<AuthenticationViewState>(AuthenticationViewState.Idle)
   val state = _state.asStateFlow()
@@ -22,7 +25,7 @@ internal class SetPasswordViewModel : ViewModel() {
   fun submitPassword(password: String) =
     guardSignIn(state = _state) { signIn ->
       _state.value = AuthenticationViewState.Loading
-      viewModelScope.launch(Dispatchers.IO) {
+      viewModelScope.launch(ioDispatcher) {
         signIn
           .verifyWithPassword(password)
           .onSuccess {

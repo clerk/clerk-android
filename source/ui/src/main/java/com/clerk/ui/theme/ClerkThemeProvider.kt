@@ -77,7 +77,7 @@ internal object DefaultColors {
 
 @SuppressLint("ComposeCompositionLocalUsage")
 internal val LocalClerkColors =
-  compositionLocalOf<ClerkColors> { error("ClerkColors not provided") }
+  compositionLocalOf<ClerkThemeColors> { error("ClerkColors not provided") }
 
 @SuppressLint("ComposeCompositionLocalUsage")
 internal val LocalClerkTypography =
@@ -117,7 +117,7 @@ private fun generateTypography(theme: ClerkTheme?): Typography {
   )
 }
 
-internal fun resolveColors(theme: ClerkTheme?, isDarkMode: Boolean): ClerkColors {
+internal fun resolveColors(theme: ClerkTheme?, isDarkMode: Boolean): ClerkThemeColors {
   val defaultColors = if (isDarkMode) DefaultColors.dark else DefaultColors.light
   val baseOverrides = theme?.colors
   val modeOverrides = if (isDarkMode) theme?.darkColors else theme?.lightColors
@@ -135,7 +135,7 @@ internal fun resolveColors(theme: ClerkTheme?, isDarkMode: Boolean): ClerkColors
       ?: baseOverrides?.secondaryButtonForeground
       ?: foreground
 
-  return ClerkColors(
+  return ClerkThemeColors(
     primary = resolve { it.primary },
     background = resolve { it.background },
     input = resolve { it.input },
@@ -157,7 +157,7 @@ internal fun resolveColors(theme: ClerkTheme?, isDarkMode: Boolean): ClerkColors
 }
 
 internal object ClerkThemeProviderAccess {
-  internal val colors: ClerkColors
+  internal val colors: ClerkThemeColors
     @Composable get() = LocalClerkColors.current
 
   internal val typography: Typography

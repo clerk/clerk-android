@@ -52,6 +52,10 @@ mavenPublishing {
 kotlin { explicitApi() }
 
 dependencies {
+  constraints {
+    implementation(libs.javax.inject)
+  }
+
   api(libs.okhttp)
 
   implementation(libs.kotlin.stdlib)
