@@ -32,34 +32,43 @@ internal object PasskeyCreationService {
 
   @SuppressLint("PublicKeyCredential")
   suspend fun createPasskey(): ClerkResult<Passkey, ClerkErrorResponse> {
-    val activity = Clerk.credentialActivity()
-    if (activity == null) {
-      ClerkLogger.e("Passkey creation requires an active Activity")
-      return ClerkResult.unknownFailure(CredentialFlowException.MissingActivity())
-    }
+    if (Clerk.credentialActivity() == null) return missingActivity()
 
     return when (val createPasskeyResult = ClerkApi.user.createPasskey()) {
       is ClerkResult.Failure -> {
         ClerkLogger.e("Passkey creation failed: ${createPasskeyResult.logSummary()}")
         createPasskeyResult
       }
-      is ClerkResult.Success -> {
-        val nonce = createPasskeyResult.value.verification?.nonce
-        if (nonce == null) {
-          ClerkLogger.e("Passkey creation failed: missing verification nonce")
-          localFailure(
-            code = LocalFailureCodes.MISSING_RESOURCE_DATA,
-            longMessage = "Passkey creation response is missing the nonce",
-          )
-        } else {
-          catchingClerkResult(
-            onException = { ClerkLogger.e("Passkey creation failed with exception: ${it.message}") }
-          ) {
-            registerPasskey(activity, createPasskeyResult.value.id, nonce)
-          }
-        }
-      }
+      is ClerkResult.Success -> registerCreatedPasskey(createPasskeyResult.value)
     }
+  }
+
+  private suspend fun registerCreatedPasskey(
+    passkey: Passkey
+  ): ClerkResult<Passkey, ClerkErrorResponse> {
+    val nonce = passkey.verification?.nonce
+    val activity = Clerk.credentialActivity()
+    return when {
+      nonce == null -> {
+        ClerkLogger.e("Passkey creation failed: missing verification nonce")
+        localFailure(
+          code = LocalFailureCodes.MISSING_RESOURCE_DATA,
+          longMessage = "Passkey creation response is missing the nonce",
+        )
+      }
+      activity == null -> missingActivity()
+      else ->
+        catchingClerkResult(
+          onException = { ClerkLogger.e("Passkey creation failed with exception: ${it.message}") }
+        ) {
+          registerPasskey(activity, passkey.id, nonce)
+        }
+    }
+  }
+
+  private fun missingActivity(): ClerkResult<Passkey, ClerkErrorResponse> {
+    ClerkLogger.e("Passkey creation requires an active Activity")
+    return ClerkResult.unknownFailure(CredentialFlowException.MissingActivity())
   }
 
   @SuppressLint("PublicKeyCredential")
