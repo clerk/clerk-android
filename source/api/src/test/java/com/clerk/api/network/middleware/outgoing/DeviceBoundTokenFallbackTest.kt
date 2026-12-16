@@ -5,6 +5,7 @@ import com.clerk.api.Clerk
 import com.clerk.api.configuration.ConfiguredClerkForTest
 import com.clerk.api.configuration.DeviceBinding
 import com.clerk.api.configuration.DeviceBindingState
+import com.clerk.api.configuration.KEY_LOAD_GIVE_UP
 import com.clerk.api.devicekey.DeviceKeyHolder
 import com.clerk.api.devicekey.JvmDeviceKey
 import com.clerk.api.dpop.ServerClock
@@ -26,6 +27,8 @@ import kotlin.test.assertNull
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TestTimeSource
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import mockwebserver3.MockResponse
@@ -117,6 +120,32 @@ class DeviceBoundTokenFallbackTest {
   }
 
   @Test
+  fun `past KEY_LOAD_GIVE_UP proof_missing drops a bound token once, then the loaded key signs`() {
+    StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, BOUND_DEVICE_TOKEN)
+    val clock = TestTimeSource()
+    val binding = CompletableDeferred<DeviceBinding>()
+    val client = client(binding, deviceKeyWait = 100.milliseconds, timeSource = clock)
+    assertFailsWith<IOException> { execute(client).close() }
+    clock += KEY_LOAD_GIVE_UP
+    server.enqueue(proofMissing())
+
+    execute(client).use { assertEquals(401, it.code) }
+
+    val unsigned = server.takeRequest()
+    assertEquals(BOUND_DEVICE_TOKEN, unsigned.headers["Authorization"])
+    assertNull(unsigned.headers[DPOP_HEADER])
+    assertNull(StorageHelper.loadValue(StorageKey.DEVICE_TOKEN))
+    coVerify(timeout = 5_000, exactly = 1) { Client.getSkippingClientId() }
+
+    binding.complete(DeviceBinding.Signing(holder))
+    server.enqueue(MockResponse())
+    execute(client).use { assertEquals(200, it.code) }
+
+    assertEquals(1, server.takeRequest().headers.values(DPOP_HEADER).size)
+    assertEquals(2, server.requestCount)
+  }
+
+  @Test
   fun `an unbound token with no usable key goes out unsigned, is served, and is kept`() {
     StorageHelper.saveValue(StorageKey.DEVICE_TOKEN, UNBOUND_DEVICE_TOKEN)
     server.enqueue(MockResponse())
@@ -143,12 +172,13 @@ class DeviceBoundTokenFallbackTest {
   private fun client(
     binding: Deferred<DeviceBinding>,
     deviceKeyWait: Duration = 5_000.milliseconds,
+    timeSource: TimeSource = TimeSource.Monotonic,
   ): OkHttpClient {
     val trusted =
       HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
     return ClerkApi.buildHttpClient(
         customHeaders = emptyMap(),
-        deviceBinding = DeviceBindingState(binding),
+        deviceBinding = DeviceBindingState(binding, timeSource),
         serverClock = ServerClock(Clock.System),
         deviceKeyWait = deviceKeyWait,
       )
