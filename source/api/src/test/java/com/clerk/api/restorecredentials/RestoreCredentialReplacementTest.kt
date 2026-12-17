@@ -23,6 +23,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.slot
 import io.mockk.unmockkAll
+import java.io.File
 import java.io.IOException
 import java.lang.ref.WeakReference
 import kotlin.time.Duration.Companion.seconds
@@ -474,6 +475,64 @@ class RestoreCredentialReplacementTest {
     backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
       RestoreCredentials.replaceDeviceKeyWhenItStops()
     }
+
+  @Test
+  fun `a replacement is skipped when this device cannot save its restore state`() = runTest {
+    signedInAs("user_1")
+    stubSuccessfulCreate()
+    RestoreCredentials.createIfMissing()
+
+    signedInAs("user_1", passkeys = emptyList())
+    coEvery { userApi.getUser(any(), any()) } returns
+      ClerkResult.success(userWith("user_1", emptyList()))
+    val result = restoringWritableState {
+      blockRestoreStateWrites()
+      RestoreCredentials.createIfMissing()
+    }
+
+    assertTrue(result is ClerkResult.Failure)
+    coVerify(exactly = 1) { userApi.createPasskey(any(), any()) }
+    coVerify(exactly = 1) { credentialManager.createCredential(any(), any()) }
+    assertEquals("passkey_1", RestoreCredentialStore.read().deviceKeyPasskeyId)
+  }
+
+  @Test
+  fun `a replacement this device cannot record is removed from the account`() = runTest {
+    signedInAs("user_1")
+    stubSuccessfulCreate()
+    RestoreCredentials.createIfMissing()
+
+    signedInAs("user_1", passkeys = emptyList())
+    coEvery { userApi.getUser(any(), any()) } returns
+      ClerkResult.success(userWith("user_1", emptyList()))
+    coEvery { userApi.attemptPasskeyVerification(any(), any(), any(), any()) } answers
+      {
+        blockRestoreStateWrites()
+        ClerkResult.success(preparedPasskey("passkey_2"))
+      }
+    val result = restoringWritableState { RestoreCredentials.createIfMissing() }
+
+    assertTrue(result is ClerkResult.Failure)
+    coVerify(exactly = 1) { userApi.deletePasskey("passkey_2", any()) }
+    coVerify(exactly = 0) { userApi.updatePasskey("passkey_2", any(), any()) }
+    val state = RestoreCredentialStore.read()
+    assertEquals("passkey_1", state.deviceKeyPasskeyId)
+    assertEquals(RestorePasskey(userId = "user_1", passkeyId = "passkey_1"), state.createdPasskey)
+  }
+
+  private fun blockRestoreStateWrites() {
+    restoreStateTempFile().mkdirs()
+  }
+
+  private inline fun <T> restoringWritableState(block: () -> T): T =
+    try {
+      block()
+    } finally {
+      restoreStateTempFile().deleteRecursively()
+    }
+
+  private fun restoreStateTempFile() =
+    File(checkNotNull(RestoreCredentialStore.directory()), "clerk_restore_credential.json.tmp")
 
   private fun signedInAs(
     userId: String,

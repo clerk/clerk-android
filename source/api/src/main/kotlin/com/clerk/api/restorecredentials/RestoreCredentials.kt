@@ -348,6 +348,13 @@ public object RestoreCredentials {
           return ClerkResult.success(Unit)
         }
     }
+    if (!RestoreCredentialStore.update { it }) {
+      ClerkLogger.w(
+        "Skipping restore credential replacement: this device cannot record the new one, so it " +
+          "would replace it again on every check."
+      )
+      return stateNotSavedFailure()
+    }
     ClerkLogger.d("Replacing the restore credential: its passkey is gone from the account.")
     return createForSignedInUser(
       isCloudBackupEnabled = state.deviceKeyCloudBackupEnabled ?: true,
@@ -439,9 +446,7 @@ public object RestoreCredentials {
         "Skipping restore credential creation: this device cannot record who owns it, so a " +
           "sign-out could not tell whether to keep it."
       )
-      return ClerkResult.unknownFailure(
-        IllegalStateException("Restore credential state could not be saved.")
-      )
+      return stateNotSavedFailure()
     }
     var progress = CreationProgress.NONE
     val forgetUser = {
@@ -514,8 +519,7 @@ public object RestoreCredentials {
           }
 
         verifyRestoreCredential(
-          userId = userId,
-          passkeyId = passkeyId,
+          registered = RestorePasskey(userId = userId, passkeyId = passkeyId),
           responseJson = responseJson,
           isCloudBackupEnabled = isCloudBackupEnabled,
           previousPasskey = previousPasskey,
@@ -525,38 +529,43 @@ public object RestoreCredentials {
     }
   }
 
+  /**
+   * Verifies [registered] with Clerk and records it as this device's restore credential. A passkey
+   * this device cannot record is removed again: left in place, the device would still record the
+   * key it replaced and register another one on every check.
+   */
   private suspend fun verifyRestoreCredential(
-    userId: String,
-    passkeyId: String,
+    registered: RestorePasskey,
     responseJson: String,
     isCloudBackupEnabled: Boolean,
     previousPasskey: RestorePasskey?,
     onVerified: () -> Unit,
-  ): ClerkResult<Unit, ClerkErrorResponse> =
-    when (
-      val verificationResult =
-        ClerkApi.user.attemptPasskeyVerification(
-          passkeyId = passkeyId,
-          strategy = Strategy.Passkey.value,
-          publicKeyCredential = responseJson,
-        )
-    ) {
-      is ClerkResult.Success -> {
-        RestoreCredentialStore.update {
-          it.copy(
-            deviceKeyUserId = userId,
-            deviceKeyPasskeyId = passkeyId,
-            deviceKeyCloudBackupEnabled = isCloudBackupEnabled,
-            createdPasskey = RestorePasskey(userId = userId, passkeyId = passkeyId),
-          )
-        }
-        onVerified()
-        nameRestorePasskey(passkeyId)
-        previousPasskey?.let { deleteReplacedPasskey(it, userId) }
-        ClerkResult.success(Unit)
-      }
-      is ClerkResult.Failure -> verificationResult
+  ): ClerkResult<Unit, ClerkErrorResponse> {
+    val verificationResult =
+      ClerkApi.user.attemptPasskeyVerification(
+        passkeyId = registered.passkeyId,
+        strategy = Strategy.Passkey.value,
+        publicKeyCredential = responseJson,
+      )
+    if (verificationResult is ClerkResult.Failure) return verificationResult
+    val recorded = RestoreCredentialStore.update {
+      it.copy(
+        deviceKeyUserId = registered.userId,
+        deviceKeyPasskeyId = registered.passkeyId,
+        deviceKeyCloudBackupEnabled = isCloudBackupEnabled,
+        createdPasskey = registered,
+      )
     }
+    if (!recorded) {
+      ClerkLogger.w("Removing the new restore credential passkey: this device could not record it.")
+      deletePasskey(registered.passkeyId)
+      return stateNotSavedFailure()
+    }
+    onVerified()
+    nameRestorePasskey(registered.passkeyId)
+    previousPasskey?.let { deleteReplacedPasskey(it, registered.userId) }
+    return ClerkResult.success(Unit)
+  }
 
   private fun Passkey.registrationChallenge(): String? =
     verification?.nonce?.takeIf { it.isNotBlank() }
@@ -594,10 +603,14 @@ public object RestoreCredentials {
       )
       return
     }
-    val result = ClerkApi.user.deletePasskey(passkeyId = replaced.passkeyId)
+    deletePasskey(replaced.passkeyId)
+  }
+
+  private suspend fun deletePasskey(passkeyId: String) {
+    val result = ClerkApi.user.deletePasskey(passkeyId = passkeyId)
     if (result is ClerkResult.Failure) {
       ClerkLogger.w(
-        "Failed to delete the replaced restore credential passkey: ${result.errorMessage}"
+        "Failed to delete restore credential passkey $passkeyId: ${result.errorMessage}"
       )
     }
   }
@@ -637,6 +650,11 @@ public object RestoreCredentials {
   }
 
   private fun signedInUserId(): String? = Clerk.user?.id?.takeIf { Clerk.activeSession != null }
+
+  private fun <T : Any> stateNotSavedFailure(): ClerkResult<T, ClerkErrorResponse> =
+    ClerkResult.unknownFailure(
+      IllegalStateException("Restore credential state could not be saved.")
+    )
 
   private fun <T : Any> signedInUserChangedFailure(): ClerkResult<T, ClerkErrorResponse> =
     ClerkResult.unknownFailure(
