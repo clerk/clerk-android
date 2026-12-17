@@ -2,6 +2,7 @@ package com.clerk.api.signout
 
 import android.content.Context
 import com.clerk.api.Clerk
+import com.clerk.api.dpop.ServerClock
 import com.clerk.api.network.ClerkApi
 import com.clerk.api.network.api.ClientApi
 import com.clerk.api.network.api.SessionApi
@@ -24,6 +25,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import java.io.IOException
+import kotlin.time.Clock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -110,7 +112,7 @@ class SignOutConcurrentClientChangeTest {
 
       SignOutService.signOut()
       assertEquals("device_token_a", StorageHelper.loadValue(StorageKey.DEVICE_TOKEN))
-      ClientSyncingMiddleware(json = ClerkApi.json)
+      ClientSyncingMiddleware(json = ClerkApi.json, serverClock = ServerClock(Clock.System))
         .intercept(
           chainFor(
             piggybackedClientResponse(

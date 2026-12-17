@@ -25,7 +25,6 @@ import org.robolectric.RobolectricTestRunner
 class SessionTokenFetcherDeviceBindingTest {
   private val session = mockk<Session>(relaxed = true)
   private val sessionApi = mockk<SessionApi>(relaxed = true)
-  private val sessionTokenFetcher = SessionTokenFetcher(mockk(relaxed = true))
 
   @Before
   fun setUp() {
@@ -35,6 +34,7 @@ class SessionTokenFetcherDeviceBindingTest {
     every { ClerkApi.session } returns sessionApi
     every { Clerk.session } returns session
     every { Clerk.clearSessionAndUserState() } returns Unit
+    every { Clerk.removeInvalidatedSession(any()) } returns Unit
     every { Clerk.environment } returns null
     every { Clerk.clientFlow } returns MutableStateFlow(null)
     SessionTokensCache.clear()
@@ -47,14 +47,14 @@ class SessionTokenFetcherDeviceBindingTest {
   }
 
   @Test
-  fun `a token bound to another device key clears local session state`() = runTest {
+  fun `a token bound to another device key removes the session locally`() = runTest {
     for (code in listOf("device_binding_key_mismatch", "device_binding_proof_missing")) {
       rejectTokenRequestWith(code)
 
-      assertNull(sessionTokenFetcher.getToken(session))
+      assertNull(SessionTokenFetcher(mockk(relaxed = true)).getToken(session))
     }
 
-    verify(exactly = 2) { Clerk.clearSessionAndUserState() }
+    verify(exactly = 2) { Clerk.removeInvalidatedSession("session_123") }
   }
 
   @Test
@@ -62,9 +62,10 @@ class SessionTokenFetcherDeviceBindingTest {
     for (code in listOf("device_binding_proof_invalid", "device_binding_proof_replayed")) {
       rejectTokenRequestWith(code)
 
-      assertNull(sessionTokenFetcher.getToken(session))
+      assertNull(SessionTokenFetcher(mockk(relaxed = true)).getToken(session))
     }
 
+    verify(exactly = 0) { Clerk.removeInvalidatedSession(any()) }
     verify(exactly = 0) { Clerk.clearSessionAndUserState() }
   }
 

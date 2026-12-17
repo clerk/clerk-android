@@ -1,12 +1,14 @@
 package com.clerk.api.network.middleware.incoming
 
 import com.clerk.api.Clerk
+import com.clerk.api.dpop.ServerClock
 import com.clerk.api.network.ClerkApi
 import com.clerk.api.network.model.client.Client
 import com.clerk.api.session.Session
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.unmockkAll
+import kotlin.time.Clock
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
@@ -35,7 +37,8 @@ class ClientSyncingMiddlewareDecodeFailureLogTest {
 
   @Test
   fun `intercept keeps the session token out of the decode failure log`() {
-    val middleware = ClientSyncingMiddleware(json = ClerkApi.json)
+    val middleware =
+      ClientSyncingMiddleware(json = ClerkApi.json, serverClock = ServerClock(Clock.System))
     val jwt = "eyJhbGciOiJSUzI1NiJ9.c2Vzc2lvbl9zZWNyZXQ.signature"
 
     val request =
