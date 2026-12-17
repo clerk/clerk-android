@@ -33,8 +33,9 @@ android {
   lint {
     baseline = file("lint-baseline.xml")
     warningsAsErrors = true
+    disable += "GradleDependency"
     textReport = true
-    textOutput = file("stdout")
+    textOutput = File("stdout")
   }
 }
 

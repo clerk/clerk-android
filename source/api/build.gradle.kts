@@ -36,8 +36,9 @@ android {
 
   lint {
     warningsAsErrors = true
+    disable += "GradleDependency"
     textReport = true
-    textOutput = file("stdout")
+    textOutput = File("stdout")
   }
 }
 

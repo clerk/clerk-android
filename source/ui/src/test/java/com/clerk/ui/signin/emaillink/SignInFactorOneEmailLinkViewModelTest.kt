@@ -65,7 +65,7 @@ class SignInFactorOneEmailLinkViewModelTest {
         )
       )
 
-    val viewModel = SignInFactorOneEmailLinkViewModel(ioDispatcher = testDispatcher)
+    val viewModel = SignInFactorOneEmailLinkViewModel(SavedStateHandle(), testDispatcher)
     advanceUntilIdle()
     viewModel.sendLink("idn_123")
     advanceUntilIdle()
@@ -84,7 +84,7 @@ class SignInFactorOneEmailLinkViewModelTest {
     coEvery { auth.startEmailLinkSignIn("sam@clerk.dev", "idn_second") } returns
       ClerkResult.success(SignIn(id = "sia_123"))
 
-    val viewModel = SignInFactorOneEmailLinkViewModel(ioDispatcher = testDispatcher)
+    val viewModel = SignInFactorOneEmailLinkViewModel(SavedStateHandle(), testDispatcher)
     advanceUntilIdle()
     viewModel.sendLink("idn_second")
     advanceUntilIdle()
@@ -99,7 +99,7 @@ class SignInFactorOneEmailLinkViewModelTest {
     coEvery { auth.startEmailLinkSignIn("sam@clerk.dev", "idn_123") } returns
       ClerkResult.success(SignIn(id = "sia_123"))
 
-    val viewModel = SignInFactorOneEmailLinkViewModel(ioDispatcher = testDispatcher)
+    val viewModel = SignInFactorOneEmailLinkViewModel(SavedStateHandle(), testDispatcher)
     advanceUntilIdle()
     viewModel.sendInitialLink("idn_123")
     advanceUntilIdle()
@@ -115,7 +115,7 @@ class SignInFactorOneEmailLinkViewModelTest {
     coEvery { auth.startEmailLinkSignIn("sam@clerk.dev", "idn_123") } returns
       ClerkResult.apiFailure(NativeMagicLinkError(reasonCode = "too_many_requests"))
 
-    val viewModel = SignInFactorOneEmailLinkViewModel(ioDispatcher = testDispatcher)
+    val viewModel = SignInFactorOneEmailLinkViewModel(SavedStateHandle(), testDispatcher)
     advanceUntilIdle()
     viewModel.sendInitialLink("idn_123")
     advanceUntilIdle()
@@ -135,7 +135,7 @@ class SignInFactorOneEmailLinkViewModelTest {
         ClerkResult.success(SignIn(id = "sia_123"))
       }
 
-    val viewModel = SignInFactorOneEmailLinkViewModel(ioDispatcher = testDispatcher)
+    val viewModel = SignInFactorOneEmailLinkViewModel(SavedStateHandle(), testDispatcher)
     viewModel.sendInitialLink("idn_123")
     runCurrent()
     viewModel.sendInitialLink("idn_123")
@@ -153,7 +153,7 @@ class SignInFactorOneEmailLinkViewModelTest {
       ClerkResult.success(SignIn(id = "sia_123")) andThen
       ClerkResult.apiFailure(NativeMagicLinkError(reasonCode = "too_many_requests"))
 
-    val viewModel = SignInFactorOneEmailLinkViewModel(ioDispatcher = testDispatcher)
+    val viewModel = SignInFactorOneEmailLinkViewModel(SavedStateHandle(), testDispatcher)
     advanceUntilIdle()
     viewModel.sendInitialLink("idn_123")
     advanceUntilIdle()
@@ -187,7 +187,7 @@ class SignInFactorOneEmailLinkViewModelTest {
     coEvery { auth.startEmailLinkSignIn("sam@clerk.dev", "idn_123") } returns
       ClerkResult.success(SignIn(id = "sia_123"))
 
-    val viewModel = SignInFactorOneEmailLinkViewModel(ioDispatcher = testDispatcher)
+    val viewModel = SignInFactorOneEmailLinkViewModel(SavedStateHandle(), testDispatcher)
     advanceUntilIdle()
     viewModel.sendInitialLink("idn_123")
     advanceUntilIdle()
@@ -206,7 +206,7 @@ class SignInFactorOneEmailLinkViewModelTest {
         identifier = "sam@clerk.dev",
       )
 
-    val viewModel = SignInFactorOneEmailLinkViewModel(ioDispatcher = testDispatcher)
+    val viewModel = SignInFactorOneEmailLinkViewModel(SavedStateHandle(), testDispatcher)
     advanceUntilIdle()
 
     events.tryEmit(AuthEvent.SignInStarted(mfaSignIn))
@@ -225,7 +225,7 @@ class SignInFactorOneEmailLinkViewModelTest {
       )
     every { auth.currentSignIn } returns mfaSignIn
 
-    val viewModel = SignInFactorOneEmailLinkViewModel(ioDispatcher = testDispatcher)
+    val viewModel = SignInFactorOneEmailLinkViewModel(SavedStateHandle(), testDispatcher)
     advanceUntilIdle()
 
     viewModel.onHostResumed()
@@ -242,7 +242,7 @@ class SignInFactorOneEmailLinkViewModelTest {
         identifier = "sam@clerk.dev",
       )
 
-    val viewModel = SignInFactorOneEmailLinkViewModel(ioDispatcher = testDispatcher)
+    val viewModel = SignInFactorOneEmailLinkViewModel(SavedStateHandle(), testDispatcher)
     advanceUntilIdle()
 
     events.tryEmit(AuthEvent.SignInStarted(firstFactorSignIn))

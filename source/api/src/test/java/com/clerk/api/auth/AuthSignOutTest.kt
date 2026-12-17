@@ -2,6 +2,7 @@ package com.clerk.api.auth
 
 import android.content.Context
 import com.clerk.api.Clerk
+import com.clerk.api.ClerkStateResetRule
 import com.clerk.api.network.ClerkApi
 import com.clerk.api.network.api.ClientApi
 import com.clerk.api.network.api.SessionApi
@@ -36,6 +37,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -43,6 +45,7 @@ import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
 class AuthSignOutTest {
+  @get:Rule val clerkState = ClerkStateResetRule()
   private val testDispatcher = StandardTestDispatcher()
   private lateinit var context: Context
   private lateinit var mockSessionApi: SessionApi

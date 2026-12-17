@@ -60,7 +60,7 @@ class SignUpEmailLinkViewModelTest {
   fun `sign up started event advances email link flow to next sign up step`() = runTest {
     val pendingSignUp = signUp(id = "sua_pending", unverifiedFields = listOf("phone_number"))
 
-    val viewModel = SignUpEmailLinkViewModel(ioDispatcher = testDispatcher)
+    val viewModel = SignUpEmailLinkViewModel(SavedStateHandle(), testDispatcher)
     advanceUntilIdle()
 
     events.tryEmit(AuthEvent.SignUpStarted(pendingSignUp))
@@ -77,7 +77,7 @@ class SignUpEmailLinkViewModelTest {
     coEvery { pendingSignUp.sendEmailLink(redirectUrl = null) } returns
       ClerkResult.success(pendingSignUp)
 
-    val viewModel = SignUpEmailLinkViewModel(ioDispatcher = testDispatcher)
+    val viewModel = SignUpEmailLinkViewModel(SavedStateHandle(), testDispatcher)
     advanceUntilIdle()
     viewModel.sendInitialLink()
     advanceUntilIdle()
@@ -95,7 +95,7 @@ class SignUpEmailLinkViewModelTest {
     coEvery { pendingSignUp.sendEmailLink(redirectUrl = null) } returns
       ClerkResult.apiFailure(ClerkErrorResponse(errors = emptyList()))
 
-    val viewModel = SignUpEmailLinkViewModel(ioDispatcher = testDispatcher)
+    val viewModel = SignUpEmailLinkViewModel(SavedStateHandle(), testDispatcher)
     advanceUntilIdle()
     viewModel.sendInitialLink()
     advanceUntilIdle()
@@ -117,7 +117,7 @@ class SignUpEmailLinkViewModelTest {
         ClerkResult.success(pendingSignUp)
       }
 
-    val viewModel = SignUpEmailLinkViewModel(ioDispatcher = testDispatcher)
+    val viewModel = SignUpEmailLinkViewModel(SavedStateHandle(), testDispatcher)
     viewModel.sendInitialLink()
     runCurrent()
     viewModel.sendInitialLink()
@@ -137,7 +137,7 @@ class SignUpEmailLinkViewModelTest {
       ClerkResult.success(pendingSignUp) andThen
       ClerkResult.apiFailure(ClerkErrorResponse(errors = emptyList()))
 
-    val viewModel = SignUpEmailLinkViewModel(ioDispatcher = testDispatcher)
+    val viewModel = SignUpEmailLinkViewModel(SavedStateHandle(), testDispatcher)
     advanceUntilIdle()
     viewModel.sendInitialLink()
     advanceUntilIdle()
@@ -175,7 +175,7 @@ class SignUpEmailLinkViewModelTest {
     coEvery { pendingSignUp.sendEmailLink(redirectUrl = null) } returns
       ClerkResult.success(pendingSignUp)
 
-    val viewModel = SignUpEmailLinkViewModel(ioDispatcher = testDispatcher)
+    val viewModel = SignUpEmailLinkViewModel(SavedStateHandle(), testDispatcher)
     advanceUntilIdle()
     viewModel.sendInitialLink()
     advanceUntilIdle()
@@ -190,7 +190,7 @@ class SignUpEmailLinkViewModelTest {
     val pendingSignUp = signUp(id = "sua_resume", unverifiedFields = listOf("phone_number"))
     every { auth.currentSignUp } returns pendingSignUp
 
-    val viewModel = SignUpEmailLinkViewModel(ioDispatcher = testDispatcher)
+    val viewModel = SignUpEmailLinkViewModel(SavedStateHandle(), testDispatcher)
     advanceUntilIdle()
 
     viewModel.onHostResumed()

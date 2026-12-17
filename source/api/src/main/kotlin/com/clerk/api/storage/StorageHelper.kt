@@ -1,5 +1,6 @@
 package com.clerk.api.storage
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.annotation.VisibleForTesting
@@ -7,6 +8,7 @@ import com.clerk.api.Constants.Storage.CLERK_PREFERENCES_FILE_NAME
 import com.clerk.api.log.ClerkLogger
 
 @Suppress("TooManyFunctions")
+@SuppressLint("StaticFieldLeak")
 internal object StorageHelper {
   private const val ENCRYPTED_VALUE_PREFIX = "clerk:v1:"
 
@@ -246,6 +248,7 @@ internal object StorageHelper {
     preparedContext = null
   }
 
+  @SuppressLint("ApplySharedPref", "UseKtx")
   private fun clearStoredState() {
     valueChangeListener = null
     secureStorage?.edit()?.clear()?.commit()

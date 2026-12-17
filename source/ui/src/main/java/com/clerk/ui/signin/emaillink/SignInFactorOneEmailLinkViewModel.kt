@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
 internal class SignInFactorOneEmailLinkViewModel
 @JvmOverloads
 constructor(
-  private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
+  private val savedStateHandle: SavedStateHandle,
   private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
   private val _state: MutableStateFlow<AuthenticationViewState> =
