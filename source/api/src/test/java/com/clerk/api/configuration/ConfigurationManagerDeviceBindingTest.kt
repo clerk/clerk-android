@@ -131,6 +131,31 @@ class ConfigurationManagerDeviceBindingTest {
       verify(exactly = 1) { DeviceKeyFactory.create(any()) }
     }
 
+  @OptIn(FrameworkIntegrationApi::class)
+  @Test
+  fun `only a host that opted in gets proofs from deviceBindingProof`() = runBlocking {
+    for ((options, getsProof) in
+      listOf(
+        ClerkConfigurationOptions(proxyUrl = PROXY_URL) to false,
+        ClerkConfigurationOptions(proxyUrl = PROXY_URL)
+          .withCustomHeaders(mapOf("x-clerk-host-sdk" to "expo")) to false,
+        ClerkConfigurationOptions(proxyUrl = PROXY_URL)
+          .withCustomHeaders(mapOf("x-clerk-host-sdk" to "expo"))
+          .withHostSignsRequests() to true,
+      )) {
+      val manager = ConfigurationManager()
+      manager.configure(context, "pk_test_device_binding", options)
+      Clerk.environment =
+        appVersionTestEnvironment().copy(nativeDeviceBinding = NativeDeviceBinding.ENFORCE)
+
+      val proof = manager.deviceBindingProof("GET", "$PROXY_URL/v1/client", null)
+
+      assertEquals(getsProof, proof != null, "options $options")
+      manager.reset()
+      Clerk.reset()
+    }
+  }
+
   @Test
   fun `deleteDeviceKey deletes the stored device key`() = runBlocking {
     configure(sharedSessionSync = null)
@@ -179,6 +204,7 @@ class ConfigurationManagerDeviceBindingTest {
   }
 
   private companion object {
+    const val PROXY_URL = "https://proxy.example.com"
     val BOUND_DEVICE_TOKEN = jwt("""{"id":"client_bound","cnf":{"jkt":"0ZcOCORZNYy"}}""")
     val UNBOUND_DEVICE_TOKEN = jwt("""{"id":"client_unbound"}""")
 

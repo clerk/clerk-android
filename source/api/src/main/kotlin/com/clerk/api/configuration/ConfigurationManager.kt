@@ -256,7 +256,12 @@ internal class ConfigurationManager(
         instanceBindsDevices = { Clerk.environment?.nativeDeviceBinding?.bindsDevices == true },
       )
     val serverClock = ServerClock(Clock.System)
-    hostSigning = HostSigning(DpopSigner(deviceBinding, serverClock, DEVICE_KEY_WAIT), serverClock)
+    hostSigning =
+      if (options?.hostSignsRequests == true) {
+        HostSigning(DpopSigner(deviceBinding, serverClock, DEVICE_KEY_WAIT), serverClock)
+      } else {
+        null
+      }
     ClerkApi.configure(
       baseUrl = Clerk.baseUrl,
       context = context.applicationContext,
