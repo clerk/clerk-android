@@ -20,6 +20,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlin.time.TestTimeSource
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -80,7 +81,7 @@ class HostSigningTest {
 
   @Test
   fun `on an instance with binding off a host gets no proof until its token is bound`() {
-    val clock = ServerClock(localClock)
+    val clock = ServerClock(localClock, TestTimeSource())
     val state = DeviceBindingState(CompletableDeferred(signing()), instanceBindsDevices = { false })
     val signing = HostSigning(DpopSigner(state, clock, DEVICE_KEY_WAIT), clock)
 
@@ -144,7 +145,7 @@ class HostSigningTest {
   }
 
   private fun hostSigning(binding: DeviceBinding): HostSigning {
-    val clock = ServerClock(localClock)
+    val clock = ServerClock(localClock, TestTimeSource())
     val state = DeviceBindingState(CompletableDeferred(binding))
     return HostSigning(DpopSigner(state, clock, DEVICE_KEY_WAIT), clock)
   }
