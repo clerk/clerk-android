@@ -29,15 +29,25 @@ import com.clerk.api.passkeys.Passkey
 import com.clerk.api.signin.SignIn
 import com.clerk.api.signin.attemptFirstFactor
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * The main entry point for Google Play Restore Credentials operations.
@@ -51,12 +61,19 @@ public object RestoreCredentials {
 
   internal const val PASSKEY_NAME = "Android restore key"
 
+  /** How long the watcher waits before each check of one user snapshot, the first included. */
+  @VisibleForTesting
+  internal val DEVICE_KEY_CHECK_DELAYS: List<Duration> =
+    listOf(Duration.ZERO, 30.seconds, 2.minutes, 10.minutes)
+
   @VisibleForTesting
   internal var credentialManager: RestoreCredentialManager = RestoreCredentialManagerImpl()
 
   private val creationMutex = Mutex()
 
   @Volatile private var creation: CreationAttempt? = null
+
+  private val restoreSignInsCompleted = MutableStateFlow(0)
 
   /**
    * Creates a restore credential for the current signed-in user.
@@ -73,7 +90,8 @@ public object RestoreCredentials {
    * account.
    *
    * @param isCloudBackupEnabled Whether Google Password Manager should back up the restore key to
-   *   the cloud when end-to-end encrypted backup is available.
+   *   the cloud when end-to-end encrypted backup is available. A restore key that replaces this one
+   *   after Clerk stops it uses the same setting.
    */
   public suspend fun create(
     isCloudBackupEnabled: Boolean = true
@@ -207,6 +225,7 @@ public object RestoreCredentials {
         state.copy(pendingSignInId = null, restoredSessionId = createdSessionId)
       }
     }
+    restoreSignInsCompleted.update { it + 1 }
   }
 
   private suspend fun singleFlight(
@@ -235,37 +254,56 @@ public object RestoreCredentials {
    * restore credential came from, can stop it without this device signing out or going through
    * sign-in again, so each new snapshot of the signed-in user is checked for the passkey the
    * restore credential signs in with. Only a device that already holds a restore credential for
-   * that user is checked, so an app that never created one is left alone.
+   * that user, or that just signed in with one, is checked, so an app that never created one is
+   * left alone. A check that fails is tried again after [DEVICE_KEY_CHECK_DELAYS] until a newer
+   * snapshot arrives.
    */
   internal suspend fun replaceDeviceKeyWhenItStops() {
-    Clerk.userFlow
-      .map { user -> user?.let { it.id to it.passkeys } }
-      .distinctUntilChanged()
-      .collect { snapshot ->
-        val (userId, passkeys) = snapshot ?: return@collect
-        try {
-          if (!deviceKeyNeedsCheck(userId, passkeys)) return@collect
-          val result = singleFlight { createForSignedInUserIfMissing(replaceOnly = true) }
-          if (result is ClerkResult.Failure) {
-            ClerkLogger.w("Restore credential check did not complete: ${result.errorMessage}")
-          }
-        } catch (e: CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          // The watcher runs for the life of the app; one failed check must not stop it.
-          ClerkLogger.w("Restore credential check failed: ${e.message}")
+    combine(
+        Clerk.userFlow.map { user -> user?.let { it.id to it.passkeys } }.distinctUntilChanged(),
+        restoreSignInsCompleted,
+      ) { snapshot, _ ->
+        snapshot
+      }
+      .collectLatest { snapshot ->
+        val (userId, passkeys) = snapshot ?: return@collectLatest
+        for (wait in DEVICE_KEY_CHECK_DELAYS) {
+          delay(wait)
+          if (checkDeviceKey(userId, passkeys)) return@collectLatest
         }
       }
   }
 
+  /** Returns whether [passkeys] of [userId] need no further check. */
+  private suspend fun checkDeviceKey(userId: String, passkeys: List<Passkey>): Boolean =
+    try {
+      if (!deviceKeyNeedsCheck(userId, passkeys)) {
+        true
+      } else {
+        val result =
+          withContext(NonCancellable) {
+            singleFlight { createForSignedInUserIfMissing(replaceOnly = true) }
+          }
+        if (result is ClerkResult.Failure) {
+          ClerkLogger.w("Restore credential check did not complete: ${result.errorMessage}")
+        }
+        result is ClerkResult.Success
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      // The watcher runs for the life of the app; one failed check must not stop it.
+      ClerkLogger.w("Restore credential check failed: ${e.message}")
+      false
+    }
+
   private fun deviceKeyNeedsCheck(userId: String, passkeys: List<Passkey>): Boolean {
     val state = RestoreCredentialStore.read()
+    val signedInWithDeviceKey =
+      state.restoredSessionId != null && state.restoredSessionId == Clerk.session?.id
+    if (state.deviceKeyUserId == null) return signedInWithDeviceKey
     if (state.deviceKeyUserId != userId) return false
-    val passkeyId = recordedPasskeyId(state, userId)
-    if (passkeyId == null) {
-      // A restore sign-in whose passkey is not identified yet: try again with this snapshot.
-      return state.restoredSessionId != null && state.restoredSessionId == Clerk.session?.id
-    }
+    val passkeyId = recordedPasskeyId(state, userId) ?: return signedInWithDeviceKey
     return passkeys.none { it.id == passkeyId }
   }
 
@@ -311,16 +349,18 @@ public object RestoreCredentials {
         }
     }
     ClerkLogger.d("Replacing the restore credential: its passkey is gone from the account.")
-    // Forget the owner too, so a creation that fails is tried again on the next call.
-    RestoreCredentialStore.update { current ->
-      current.copy(
-        deviceKeyUserId = null,
-        deviceKeyPasskeyId = null,
-        createdPasskey = current.createdPasskey?.takeIf { it.passkeyId != passkeyId },
-      )
-    }
-    return createRecordingOwner(isCloudBackupEnabled = true)
+    return createForSignedInUser(
+      isCloudBackupEnabled = state.deviceKeyCloudBackupEnabled ?: true,
+      replacing = StoppedDeviceKey(userId = userId, passkeyId = passkeyId),
+    )
   }
+
+  /**
+   * A restore credential of [userId] whose passkey Clerk stopped. Replacing it keeps the owner
+   * recorded throughout: the stopped key protects nothing, and a replacement that fails must leave
+   * the device marked for the next check.
+   */
+  private data class StoppedDeviceKey(val userId: String, val passkeyId: String)
 
   /**
    * Records that the signed-in user owns the restore credential this session signed in with, and
@@ -346,17 +386,19 @@ public object RestoreCredentials {
    * The passkey that signed this session in with the restore credential. Clerk does not say which
    * passkey verified a sign-in, but it marks the passkey used. Only passkeys named as restore
    * credentials count, so a regular passkey used for a second factor right after is not mistaken
-   * for it. A wrong guess only delays noticing that the restore credential stopped working; it is
-   * never deleted on the strength of this guess.
+   * for it, unless the user has none by that name, such as after renaming it. A wrong guess only
+   * delays noticing that the restore credential stopped working; it is never deleted on the
+   * strength of this guess.
    */
-  private fun mostRecentlyUsedRestorePasskeyId(): String? =
-    Clerk.user
-      ?.passkeys
-      .orEmpty()
+  private fun mostRecentlyUsedRestorePasskeyId(): String? {
+    val passkeys = Clerk.user?.passkeys.orEmpty()
+    return passkeys
       .filter { it.name == PASSKEY_NAME }
+      .ifEmpty { passkeys }
       .mapNotNull { passkey -> passkey.lastUsedAt?.let { passkey.id to it } }
       .maxByOrNull { (_, lastUsedAt) -> lastUsedAt }
       ?.first
+  }
 
   /**
    * Asks Clerk whether [userId] still has [passkeyId]. The user held in memory can lag behind a
@@ -372,9 +414,7 @@ public object RestoreCredentials {
     when (val result = ClerkApi.user.getUser()) {
       is ClerkResult.Success ->
         if (result.value.id != userId) {
-          ClerkResult.unknownFailure(
-            IllegalStateException("The signed-in user changed while checking the restore key.")
-          )
+          signedInUserChangedFailure()
         } else {
           ClerkResult.success(result.value.passkeys.any { it.id == passkeyId })
         }
@@ -441,67 +481,104 @@ public object RestoreCredentials {
 
   private suspend fun createForSignedInUser(
     isCloudBackupEnabled: Boolean,
+    replacing: StoppedDeviceKey? = null,
     onProgress: (CreationProgress) -> Unit = {},
   ): ClerkResult<Unit, ClerkErrorResponse> {
     if (!isSupportedAndroidVersion) return unsupportedPlatformFailure()
     val userId = signedInUserId() ?: return signedOutCreationFailure()
+    if (replacing != null && replacing.userId != userId) return signedInUserChangedFailure()
     val context =
       Clerk.applicationContext?.get()
         ?: return ClerkResult.unknownFailure(
           IllegalStateException("Clerk must be initialized before creating a restore credential.")
         )
-    val previousPasskey = RestoreCredentialStore.read().createdPasskey
+    val previousPasskey =
+      RestoreCredentialStore.read().createdPasskey?.takeIf { it.passkeyId != replacing?.passkeyId }
 
     return when (val prepareResult = ClerkApi.user.createPasskey(restoreKey = true)) {
       is ClerkResult.Failure -> prepareResult
       is ClerkResult.Success -> {
         val passkeyId = prepareResult.value.id
         val nonce =
-          prepareResult.value.verification?.nonce?.takeIf { it.isNotBlank() }
+          prepareResult.value.registrationChallenge()
             ?: return ClerkResult.unknownFailure(
               IllegalStateException("Restore credential registration did not return a challenge.")
             )
 
+        if (signedInUserId() != userId) return signedInUserChangedFailure()
         onProgress(CreationProgress.CREDENTIAL_REQUESTED)
-        val response =
-          try {
-            createCredentialWithCloudFallback(context, nonce, isCloudBackupEnabled)
-          } catch (e: CreateCredentialException) {
-            ClerkLogger.e("Restore credential creation failed: ${e.message}")
-            return classifyCreateCredentialFailure(e)
-          } catch (e: CancellationException) {
-            throw e
-          } catch (e: Exception) {
-            ClerkLogger.e("Restore credential creation failed: ${e.message}")
-            return ClerkResult.unknownFailure(e)
+        val responseJson =
+          when (val response = requestRestoreCredential(context, nonce, isCloudBackupEnabled)) {
+            is ClerkResult.Success -> response.value
+            is ClerkResult.Failure -> return response
           }
 
-        when (
-          val verificationResult =
-            ClerkApi.user.attemptPasskeyVerification(
-              passkeyId = passkeyId,
-              strategy = Strategy.Passkey.value,
-              publicKeyCredential = response.responseJson,
-            )
-        ) {
-          is ClerkResult.Success -> {
-            RestoreCredentialStore.update {
-              it.copy(
-                deviceKeyUserId = userId,
-                deviceKeyPasskeyId = passkeyId,
-                createdPasskey = RestorePasskey(userId = userId, passkeyId = passkeyId),
-              )
-            }
-            onProgress(CreationProgress.VERIFIED)
-            nameRestorePasskey(passkeyId)
-            previousPasskey?.let { deleteReplacedPasskey(it, userId) }
-            ClerkResult.success(Unit)
-          }
-          is ClerkResult.Failure -> verificationResult
-        }
+        verifyRestoreCredential(
+          userId = userId,
+          passkeyId = passkeyId,
+          responseJson = responseJson,
+          isCloudBackupEnabled = isCloudBackupEnabled,
+          previousPasskey = previousPasskey,
+          onVerified = { onProgress(CreationProgress.VERIFIED) },
+        )
       }
     }
   }
+
+  private suspend fun verifyRestoreCredential(
+    userId: String,
+    passkeyId: String,
+    responseJson: String,
+    isCloudBackupEnabled: Boolean,
+    previousPasskey: RestorePasskey?,
+    onVerified: () -> Unit,
+  ): ClerkResult<Unit, ClerkErrorResponse> =
+    when (
+      val verificationResult =
+        ClerkApi.user.attemptPasskeyVerification(
+          passkeyId = passkeyId,
+          strategy = Strategy.Passkey.value,
+          publicKeyCredential = responseJson,
+        )
+    ) {
+      is ClerkResult.Success -> {
+        RestoreCredentialStore.update {
+          it.copy(
+            deviceKeyUserId = userId,
+            deviceKeyPasskeyId = passkeyId,
+            deviceKeyCloudBackupEnabled = isCloudBackupEnabled,
+            createdPasskey = RestorePasskey(userId = userId, passkeyId = passkeyId),
+          )
+        }
+        onVerified()
+        nameRestorePasskey(passkeyId)
+        previousPasskey?.let { deleteReplacedPasskey(it, userId) }
+        ClerkResult.success(Unit)
+      }
+      is ClerkResult.Failure -> verificationResult
+    }
+
+  private fun Passkey.registrationChallenge(): String? =
+    verification?.nonce?.takeIf { it.isNotBlank() }
+
+  private suspend fun requestRestoreCredential(
+    context: android.content.Context,
+    requestJson: String,
+    isCloudBackupEnabled: Boolean,
+  ): ClerkResult<String, ClerkErrorResponse> =
+    try {
+      ClerkResult.success(
+        createCredentialWithCloudFallback(context, requestJson, isCloudBackupEnabled).responseJson
+      )
+    } catch (e: CreateCredentialException) {
+      ClerkLogger.e("Restore credential creation failed: ${e.message}")
+      classifyCreateCredentialFailure(e)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      ClerkLogger.e("Restore credential creation failed: ${e.message}")
+      ClerkResult.unknownFailure(e)
+    }
 
   private suspend fun nameRestorePasskey(passkeyId: String) {
     val result = ClerkApi.user.updatePasskey(passkeyId = passkeyId, name = PASSKEY_NAME)
@@ -530,6 +607,7 @@ public object RestoreCredentials {
       it.copy(
         deviceKeyUserId = null,
         deviceKeyPasskeyId = null,
+        deviceKeyCloudBackupEnabled = null,
         pendingSignInId = null,
         restoredSessionId = null,
       )
@@ -559,6 +637,11 @@ public object RestoreCredentials {
   }
 
   private fun signedInUserId(): String? = Clerk.user?.id?.takeIf { Clerk.activeSession != null }
+
+  private fun <T : Any> signedInUserChangedFailure(): ClerkResult<T, ClerkErrorResponse> =
+    ClerkResult.unknownFailure(
+      IllegalStateException("The signed-in user changed while checking the restore key.")
+    )
 
   private fun <T : Any> signedOutCreationFailure(): ClerkResult<T, ClerkErrorResponse> =
     ClerkResult.unknownFailure(
@@ -631,14 +714,15 @@ public object RestoreCredentials {
 
   private fun rememberSignInAttempt(result: ClerkResult<SignIn, ClerkErrorResponse>) {
     when {
+      result is ClerkResult.Success && result.value.status == SignIn.Status.COMPLETE -> {
+        RestoreCredentialStore.update {
+          it.copy(signInAttempted = true, restoredSessionId = result.value.createdSessionId)
+        }
+        restoreSignInsCompleted.update { it + 1 }
+      }
       result is ClerkResult.Success ->
-        RestoreCredentialStore.update { state ->
-          val signIn = result.value
-          if (signIn.status == SignIn.Status.COMPLETE) {
-            state.copy(signInAttempted = true, restoredSessionId = signIn.createdSessionId)
-          } else {
-            state.copy(signInAttempted = true, pendingSignInId = signIn.id)
-          }
+        RestoreCredentialStore.update {
+          it.copy(signInAttempted = true, pendingSignInId = result.value.id)
         }
       result is ClerkResult.Failure && result.errorType == ClerkResult.Failure.ErrorType.API ->
         RestoreCredentialStore.update { it.copy(signInAttempted = true) }

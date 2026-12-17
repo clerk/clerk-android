@@ -1,6 +1,7 @@
 package com.clerk.api.restorecredentials
 
 import android.content.Context
+import androidx.credentials.CreateRestoreCredentialRequest
 import androidx.credentials.CreateRestoreCredentialResponse
 import androidx.credentials.GetCredentialResponse
 import androidx.credentials.RestoreCredential
@@ -20,13 +21,17 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
+import io.mockk.slot
 import io.mockk.unmockkAll
 import java.io.IOException
 import java.lang.ref.WeakReference
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -317,6 +322,158 @@ class RestoreCredentialReplacementTest {
     coVerify(exactly = 0) { userApi.createPasskey(any(), any()) }
     coVerify(exactly = 0) { userApi.getUser(any(), any()) }
   }
+
+  @Test
+  fun `the restore credential watcher checks again after the account check fails`() = runTest {
+    signedInAs("user_1")
+    stubSuccessfulCreate()
+    RestoreCredentials.createIfMissing()
+    val userFlow = MutableStateFlow<User?>(userWith("user_1", listOf(preparedPasskey("passkey_1"))))
+    every { Clerk.userFlow } returns userFlow
+    coEvery { userApi.getUser(any(), any()) } returns
+      ClerkResult.unknownFailure(IOException("offline"))
+    val watcher = startWatcher()
+
+    signedInAs("user_1", passkeys = emptyList())
+    userFlow.value = userWith("user_1", emptyList())
+    runCurrent()
+    coVerify(exactly = 1) { userApi.getUser(any(), any()) }
+
+    coEvery { userApi.getUser(any(), any()) } returns
+      ClerkResult.success(userWith("user_1", emptyList()))
+    advanceTimeBy(RestoreCredentials.DEVICE_KEY_CHECK_DELAYS[1] + 1.seconds)
+    watcher.cancel()
+
+    coVerify(exactly = 2) { userApi.createPasskey(any(), any()) }
+    assertEquals("passkey_2", RestoreCredentialStore.read().deviceKeyPasskeyId)
+  }
+
+  @Test
+  fun `a failed background replacement keeps the device marked and is tried again`() = runTest {
+    signedInAs("user_1")
+    stubSuccessfulCreate()
+    RestoreCredentials.createIfMissing()
+    val userFlow = MutableStateFlow<User?>(userWith("user_1", listOf(preparedPasskey("passkey_1"))))
+    every { Clerk.userFlow } returns userFlow
+    coEvery { userApi.getUser(any(), any()) } returns
+      ClerkResult.success(userWith("user_1", emptyList()))
+    coEvery { userApi.createPasskey(any(), any()) } returns
+      ClerkResult.unknownFailure(IOException("offline"))
+    val watcher = startWatcher()
+
+    signedInAs("user_1", passkeys = emptyList())
+    userFlow.value = userWith("user_1", emptyList())
+    runCurrent()
+    val afterFailure = RestoreCredentialStore.read()
+    assertEquals("user_1", afterFailure.deviceKeyUserId)
+    assertEquals("passkey_1", afterFailure.deviceKeyPasskeyId)
+
+    coEvery { userApi.createPasskey(any(), any()) } returns
+      ClerkResult.success(preparedPasskey("passkey_2"))
+    advanceTimeBy(RestoreCredentials.DEVICE_KEY_CHECK_DELAYS[1] + 1.seconds)
+    watcher.cancel()
+
+    assertEquals("passkey_2", RestoreCredentialStore.read().deviceKeyPasskeyId)
+  }
+
+  @Test
+  fun `a replacement is not made for a user who signed in while the account was checked`() =
+    runTest {
+      signedInAs("user_1")
+      stubSuccessfulCreate()
+      RestoreCredentials.createIfMissing()
+
+      signedInAs("user_1", passkeys = emptyList())
+      coEvery { userApi.getUser(any(), any()) } answers
+        {
+          signedInAs("user_2", sessionId = "session_2", passkeys = emptyList())
+          ClerkResult.success(userWith("user_1", emptyList()))
+        }
+      val result = RestoreCredentials.createIfMissing()
+
+      assertTrue(result is ClerkResult.Failure)
+      coVerify(exactly = 1) { userApi.createPasskey(any(), any()) }
+      val state = RestoreCredentialStore.read()
+      assertEquals("user_1", state.deviceKeyUserId)
+      assertEquals("passkey_1", state.deviceKeyPasskeyId)
+    }
+
+  @Test
+  fun `a replacement keeps the cloud backup choice the restore credential was created with`() =
+    runTest {
+      signedInAs("user_1")
+      stubSuccessfulCreate()
+      val requests = mutableListOf<CreateRestoreCredentialRequest>()
+      val request = slot<CreateRestoreCredentialRequest>()
+      coEvery { credentialManager.createCredential(eq(context), capture(request)) } answers
+        {
+          requests += request.captured
+          CreateRestoreCredentialResponse(REGISTRATION_RESPONSE_JSON)
+        }
+      RestoreCredentials.create(isCloudBackupEnabled = false)
+
+      signedInAs("user_1", passkeys = emptyList())
+      coEvery { userApi.getUser(any(), any()) } returns
+        ClerkResult.success(userWith("user_1", emptyList()))
+      RestoreCredentials.createIfMissing()
+
+      assertEquals(2, requests.size)
+      assertTrue(requests.none { it.isCloudBackupEnabled })
+    }
+
+  @Test
+  fun `a device restored outside AuthView records its restore credential`() = runTest {
+    val userFlow = MutableStateFlow<User?>(null)
+    every { Clerk.userFlow } returns userFlow
+    stubSuccessfulCreate()
+    val watcher = startWatcher()
+    signedOut()
+    stubRestoreCredential()
+    val restoreKey = restorePasskey("passkey_restore", lastUsedAt = 1_000)
+    coEvery { signInApi.attemptFirstFactor("sign_in_1", any()) } answers
+      {
+        signedInAs("user_1", sessionId = "session_restored", passkeys = listOf(restoreKey))
+        userFlow.value = userWith("user_1", listOf(restoreKey))
+        ClerkResult.success(
+          SignIn(
+            id = "sign_in_1",
+            status = SignIn.Status.COMPLETE,
+            createdSessionId = "session_restored",
+          )
+        )
+      }
+
+    RestoreCredentials.signIn()
+    runCurrent()
+    watcher.cancel()
+
+    val state = RestoreCredentialStore.read()
+    assertEquals("user_1", state.deviceKeyUserId)
+    assertEquals("passkey_restore", state.deviceKeyPasskeyId)
+    coVerify(exactly = 0) { userApi.createPasskey(any(), any()) }
+  }
+
+  @Test
+  fun `a restored device finds its restore credential after the user renamed it`() = runTest {
+    signInWithRestoreCredential()
+    stubSuccessfulCreate()
+
+    signedInAs(
+      "user_1",
+      sessionId = "session_restored",
+      passkeys = listOf(preparedPasskey("passkey_renamed", lastUsedAt = 1_000, name = "Old phone")),
+    )
+    RestoreCredentials.createIfMissing()
+
+    val state = RestoreCredentialStore.read()
+    assertEquals("passkey_renamed", state.deviceKeyPasskeyId)
+    assertNull(state.restoredSessionId)
+  }
+
+  private fun TestScope.startWatcher() =
+    backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+      RestoreCredentials.replaceDeviceKeyWhenItStops()
+    }
 
   private fun signedInAs(
     userId: String,
