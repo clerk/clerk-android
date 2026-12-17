@@ -14,6 +14,7 @@ import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +27,7 @@ internal sealed interface DeviceBinding {
   data class NotSigning(val reason: Reason) : DeviceBinding
 
   enum class Reason {
+    INSTANCE_OFF,
     SHARED_SESSION_SYNC,
     FRAMEWORK_HOST,
     KEY_UNAVAILABLE,
@@ -83,6 +85,7 @@ private fun transientGap(binding: DeviceBinding, signFailure: SignFailure?): Pro
       }
     is DeviceBinding.NotSigning ->
       when (binding.reason) {
+        DeviceBinding.Reason.INSTANCE_OFF,
         DeviceBinding.Reason.SHARED_SESSION_SYNC,
         DeviceBinding.Reason.FRAMEWORK_HOST,
         DeviceBinding.Reason.KEY_UNAVAILABLE -> null
@@ -126,13 +129,20 @@ internal class DeviceBindingState(
   private val resolved: Deferred<DeviceBinding>,
   private val timeSource: TimeSource = TimeSource.Monotonic,
   ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+  private val instanceBindsDevices: () -> Boolean = { true },
 ) {
   private val transientFailuresInARow = AtomicInteger()
   private val keyLoads = CoroutineScope(SupervisorJob() + ioDispatcher)
-  private val bindingLoad = WatchedLoad(resolved)
+  private val bindingLoad by lazy {
+    resolved.start()
+    WatchedLoad(resolved)
+  }
   private var requestTimeLoad: WatchedLoad<DeviceKeyState>? = null
 
-  suspend fun current(wait: Duration): DeviceBinding {
+  suspend fun current(wait: Duration, tokenHasCnf: Boolean = false): DeviceBinding {
+    if (!tokenHasCnf && !instanceBindsDevices()) {
+      return DeviceBinding.NotSigning(DeviceBinding.Reason.INSTANCE_OFF)
+    }
     val binding = if (!stoppedSigning() && bindingLoad.awaitWithin(wait)) resolved.await() else null
     return when {
       stoppedSigning() -> DeviceBinding.NotSigning(DeviceBinding.Reason.KEY_UNAVAILABLE)
@@ -238,6 +248,7 @@ internal fun signingOptOut(options: ClerkConfigurationOptions?): DeviceBinding.R
 internal fun CoroutineScope.resolveDeviceBinding(
   optOut: DeviceBinding.Reason?,
   holder: DeviceKeyHolder,
+  instanceBindsDevices: () -> Boolean,
   ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ): DeviceBindingState {
   if (optOut != null) {
@@ -246,9 +257,9 @@ internal fun CoroutineScope.resolveDeviceBinding(
       ioDispatcher = ioDispatcher,
     )
   }
-  val keyState = async(ioDispatcher) { holder.state() }
+  val keyState = async(ioDispatcher, start = CoroutineStart.LAZY) { holder.state() }
   return DeviceBindingState(
-    async {
+    async(start = CoroutineStart.LAZY) {
       logged(
         when (keyState.await()) {
           is DeviceKeyState.Unavailable ->
@@ -258,6 +269,7 @@ internal fun CoroutineScope.resolveDeviceBinding(
       )
     },
     ioDispatcher = ioDispatcher,
+    instanceBindsDevices = instanceBindsDevices,
   )
 }
 

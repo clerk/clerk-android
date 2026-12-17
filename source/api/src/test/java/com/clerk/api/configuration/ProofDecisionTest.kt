@@ -2,6 +2,7 @@ package com.clerk.api.configuration
 
 import com.clerk.api.configuration.DeviceBinding.NotSigning
 import com.clerk.api.configuration.DeviceBinding.Reason.FRAMEWORK_HOST
+import com.clerk.api.configuration.DeviceBinding.Reason.INSTANCE_OFF
 import com.clerk.api.configuration.DeviceBinding.Reason.KEY_UNAVAILABLE
 import com.clerk.api.configuration.DeviceBinding.Reason.SHARED_SESSION_SYNC
 import com.clerk.api.configuration.DeviceBinding.Reason.TIMEOUT
@@ -38,6 +39,8 @@ class ProofDecisionTest {
       Row(tokenHasCnf = true, signing, NOT_A_LOSS, FailRequest(KEY_ERROR)),
       Row(tokenHasCnf = false, signing, SignFailure.TIMEOUT, SendUnsigned),
       Row(tokenHasCnf = true, signing, SignFailure.TIMEOUT, FailRequest(KEY_NOT_READY)),
+      Row(tokenHasCnf = false, NotSigning(INSTANCE_OFF), signFailure = null, SendUnsigned),
+      Row(tokenHasCnf = true, NotSigning(INSTANCE_OFF), signFailure = null, SendUnsigned),
       Row(tokenHasCnf = false, NotSigning(SHARED_SESSION_SYNC), signFailure = null, SendUnsigned),
       Row(tokenHasCnf = true, NotSigning(SHARED_SESSION_SYNC), signFailure = null, SendUnsigned),
       Row(tokenHasCnf = false, NotSigning(FRAMEWORK_HOST), signFailure = null, SendUnsigned),

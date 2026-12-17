@@ -35,7 +35,7 @@ internal class DpopMiddleware(
   override fun intercept(chain: Interceptor.Chain): Response {
     val request = chain.request()
     val tokenHasCnf = cnfCheck.hasCnf(request.header(AUTHORIZATION_HEADER))
-    val binding = blocking { deviceBinding.current(deviceKeyWait) }
+    val binding = blocking { deviceBinding.current(deviceKeyWait, tokenHasCnf) }
 
     fun act(signFailure: SignFailure?, cause: Throwable?): Response {
       signFailure?.let(deviceBinding::recordSignFailure)

@@ -11,7 +11,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 import kotlin.time.TimeSource
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -42,7 +45,12 @@ class DeviceBindingTest {
         JvmDeviceKey.getOrCreate()
       }
 
-      val binding = scope.resolveDeviceBinding(optOut = reason, holder = holder)
+      val binding =
+        scope.resolveDeviceBinding(
+          optOut = reason,
+          holder = holder,
+          instanceBindsDevices = { true },
+        )
 
       assertEquals(DeviceBinding.NotSigning(reason), binding.current(DEVICE_KEY_WAIT))
       assertEquals(0, loads)
@@ -77,10 +85,90 @@ class DeviceBindingTest {
   }
 
   @Test
+  fun `an instance with binding off does not sign an unbound token and never loads the key`() =
+    runBlocking {
+      var loads = 0
+      val holder = DeviceKeyHolder {
+        loads += 1
+        JvmDeviceKey.getOrCreate()
+      }
+
+      val binding =
+        scope.resolveDeviceBinding(optOut = null, holder = holder, instanceBindsDevices = { false })
+
+      assertEquals(
+        DeviceBinding.NotSigning(DeviceBinding.Reason.INSTANCE_OFF),
+        binding.current(DEVICE_KEY_WAIT, tokenHasCnf = false),
+      )
+      delay(100.milliseconds)
+      assertEquals(0, loads)
+    }
+
+  @Test
+  fun `an instance with binding off still signs a device-bound token`() = runBlocking {
+    val holder = DeviceKeyHolder { JvmDeviceKey.getOrCreate() }
+
+    val binding =
+      scope.resolveDeviceBinding(optOut = null, holder = holder, instanceBindsDevices = { false })
+
+    assertEquals(
+      DeviceBinding.Signing(holder),
+      binding.current(DEVICE_KEY_WAIT, tokenHasCnf = true),
+    )
+  }
+
+  @Test
+  fun `the key loads once the instance turns binding on`() = runBlocking {
+    var instanceBindsDevices = false
+    var loads = 0
+    val holder = DeviceKeyHolder {
+      loads += 1
+      JvmDeviceKey.getOrCreate()
+    }
+    val binding =
+      scope.resolveDeviceBinding(
+        optOut = null,
+        holder = holder,
+        instanceBindsDevices = { instanceBindsDevices },
+      )
+    binding.current(DEVICE_KEY_WAIT, tokenHasCnf = false)
+
+    instanceBindsDevices = true
+
+    assertEquals(
+      DeviceBinding.Signing(holder),
+      binding.current(DEVICE_KEY_WAIT, tokenHasCnf = false),
+    )
+    assertEquals(1, loads)
+  }
+
+  @Test
+  fun `the key load give-up counts from when binding turns on, not from launch`() = runBlocking {
+    val clock = TestTimeSource()
+    var instanceBindsDevices = false
+    val binding =
+      DeviceBindingState(
+        CompletableDeferred(),
+        clock,
+        instanceBindsDevices = { instanceBindsDevices },
+      )
+    binding.current(DEVICE_KEY_WAIT, tokenHasCnf = false)
+    clock += KEY_LOAD_GIVE_UP + 1.seconds
+
+    instanceBindsDevices = true
+
+    assertEquals(
+      DeviceBinding.NotSigning(DeviceBinding.Reason.TIMEOUT),
+      binding.current(10.milliseconds, tokenHasCnf = false),
+    )
+  }
+
+  @Test
   fun `a ready key signs`() = runBlocking {
     val holder = DeviceKeyHolder { JvmDeviceKey.getOrCreate() }
 
-    val binding = scope.resolveDeviceBinding(optOut = null, holder = holder)
+    val binding =
+      scope.resolveDeviceBinding(optOut = null, holder = holder, instanceBindsDevices = { true })
 
     assertEquals(DeviceBinding.Signing(holder), binding.current(DEVICE_KEY_WAIT))
   }
@@ -89,7 +177,8 @@ class DeviceBindingTest {
   fun `a Keystore failure does not sign`() = runBlocking {
     val holder = DeviceKeyHolder { throw KeyStoreException("no Keystore") }
 
-    val binding = scope.resolveDeviceBinding(optOut = null, holder = holder)
+    val binding =
+      scope.resolveDeviceBinding(optOut = null, holder = holder, instanceBindsDevices = { true })
 
     assertEquals(
       DeviceBinding.NotSigning(DeviceBinding.Reason.KEY_UNAVAILABLE),
@@ -107,7 +196,12 @@ class DeviceBindingTest {
           throw failure
         }
 
-        val binding = scope.resolveDeviceBinding(optOut = null, holder = holder)
+        val binding =
+          scope.resolveDeviceBinding(
+            optOut = null,
+            holder = holder,
+            instanceBindsDevices = { true },
+          )
 
         val unavailable = DeviceBinding.NotSigning(DeviceBinding.Reason.KEY_UNAVAILABLE)
         assertEquals(unavailable, binding.current(DEVICE_KEY_WAIT))
@@ -125,7 +219,8 @@ class DeviceBindingTest {
         JvmDeviceKey.getOrCreate()
       }
 
-      val binding = scope.resolveDeviceBinding(optOut = null, holder = holder)
+      val binding =
+        scope.resolveDeviceBinding(optOut = null, holder = holder, instanceBindsDevices = { true })
 
       val timedOut = DeviceBinding.NotSigning(DeviceBinding.Reason.TIMEOUT)
       assertEquals(timedOut, binding.current(50.milliseconds))

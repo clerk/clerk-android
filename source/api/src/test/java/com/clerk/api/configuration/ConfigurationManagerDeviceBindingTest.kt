@@ -5,11 +5,15 @@ import com.clerk.api.Clerk
 import com.clerk.api.ClerkConfigurationOptions
 import com.clerk.api.FrameworkIntegrationApi
 import com.clerk.api.SharedSessionSyncConfig
+import com.clerk.api.appversion.appVersionTestEnvironment
 import com.clerk.api.configuration.connectivity.NetworkConnectivityMonitor
 import com.clerk.api.configuration.lifecycle.AppLifecycleListener
+import com.clerk.api.devicekey.DeviceKeyFactory
 import com.clerk.api.devicekey.JvmDeviceKey
+import com.clerk.api.network.ClerkApi
 import com.clerk.api.network.model.client.Client
 import com.clerk.api.network.model.environment.Environment
+import com.clerk.api.network.model.environment.NativeDeviceBinding
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.storage.StorageHelper
 import com.clerk.api.storage.StorageKey
@@ -17,12 +21,15 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockkObject
+import io.mockk.slot
 import io.mockk.unmockkAll
+import io.mockk.verify
 import java.io.IOException
 import java.util.Base64
 import java.util.Collections
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -95,6 +102,34 @@ class ConfigurationManagerDeviceBindingTest {
 
     assertEquals(BOUND_DEVICE_TOKEN, StorageHelper.loadValue(StorageKey.DEVICE_TOKEN))
   }
+
+  @Test
+  fun `launch creates no device key and signs nothing until the instance turns binding on`() =
+    runBlocking {
+      mockkObject(ClerkApi, DeviceKeyFactory)
+      val binding = slot<DeviceBindingState>()
+      every { ClerkApi.configure(any(), any(), any(), capture(binding), any()) } answers
+        {
+          callOriginal()
+        }
+
+      configure(sharedSessionSync = null)
+      awaitFirstRequests()
+
+      verify(exactly = 0) { DeviceKeyFactory.create(any()) }
+      assertEquals(
+        DeviceBinding.NotSigning(DeviceBinding.Reason.INSTANCE_OFF),
+        binding.captured.current(DEVICE_KEY_WAIT, tokenHasCnf = false),
+      )
+
+      Clerk.environment =
+        appVersionTestEnvironment().copy(nativeDeviceBinding = NativeDeviceBinding.OBSERVE)
+
+      assertIs<DeviceBinding.Signing>(
+        binding.captured.current(DEVICE_KEY_WAIT, tokenHasCnf = false)
+      )
+      verify(exactly = 1) { DeviceKeyFactory.create(any()) }
+    }
 
   @Test
   fun `deleteDeviceKey deletes the stored device key`() = runBlocking {

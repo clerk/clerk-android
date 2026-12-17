@@ -244,7 +244,11 @@ internal class ConfigurationManager(
     val deviceKeyHolder = DeviceKeyHolder { DeviceKeyFactory.create(context.applicationContext) }
     this.deviceKeyHolder = deviceKeyHolder
     val deviceBinding =
-      scope.resolveDeviceBinding(optOut = signingOptOut(options), holder = deviceKeyHolder)
+      scope.resolveDeviceBinding(
+        optOut = signingOptOut(options),
+        holder = deviceKeyHolder,
+        instanceBindsDevices = { Clerk.environment?.nativeDeviceBinding?.bindsDevices == true },
+      )
     ClerkApi.configure(
       baseUrl = Clerk.baseUrl,
       context = context.applicationContext,

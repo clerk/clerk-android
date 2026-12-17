@@ -255,6 +255,19 @@ class DpopMiddlewareTest {
   }
 
   @Test
+  fun `an instance with binding off sends an unbound token unsigned and a bound one signed`() {
+    val client = client(DeviceBindingState(signing(), instanceBindsDevices = { false }))
+    server.enqueue(MockResponse())
+    server.enqueue(MockResponse())
+
+    execute(client, get("/").withToken(UNBOUND_DEVICE_TOKEN))
+    execute(client, get("/").withToken(BOUND_DEVICE_TOKEN))
+
+    assertNull(server.takeRequest().headers[DPOP_HEADER])
+    assertEquals(1, server.takeRequest().headers.values(DPOP_HEADER).size)
+  }
+
+  @Test
   fun `the cnf check follows the token a request carries`() {
     val client = client(signingWith(FailingKey(IllegalStateException("bug"))))
     server.enqueue(MockResponse())
