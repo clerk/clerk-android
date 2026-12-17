@@ -64,6 +64,7 @@ class AuthLargeScreenSnapshotTest(private val device: Device) {
           applicationName = "Acme Co",
         )
       )
+    val authStartViewModel = AuthStartViewModel()
 
     paparazzi.snapshot(name = device.name) {
       PreviewAuthStateProvider {
@@ -73,7 +74,7 @@ class AuthLargeScreenSnapshotTest(private val device: Device) {
           isDismissible = false,
           onDismiss = {},
           onAuthComplete = {},
-          authStartViewModel = AuthStartViewModel(),
+          authStartViewModel = authStartViewModel,
         )
       }
     }
