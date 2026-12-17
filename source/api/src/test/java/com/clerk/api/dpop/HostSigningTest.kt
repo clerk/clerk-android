@@ -79,6 +79,17 @@ class HostSigningTest {
   }
 
   @Test
+  fun `on an instance with binding off a host gets no proof until its token is bound`() {
+    val clock = ServerClock(localClock)
+    val state = DeviceBindingState(CompletableDeferred(signing()), instanceBindsDevices = { false })
+    val signing = HostSigning(DpopSigner(state, clock, DEVICE_KEY_WAIT), clock)
+
+    assertNull(signing.proof("GET", "https://clerk.example.com/v1/client", null))
+    assertNull(signing.proof("GET", "https://clerk.example.com/v1/client", UNBOUND_DEVICE_TOKEN))
+    assertNotNull(signing.proof("GET", "https://clerk.example.com/v1/client", BOUND_DEVICE_TOKEN))
+  }
+
+  @Test
   fun `a host that did not opt in gets no proof, even for a bound token`() {
     val signing = hostSigning(notSigning(DeviceBinding.Reason.FRAMEWORK_HOST))
 
