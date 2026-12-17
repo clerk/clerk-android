@@ -1,7 +1,6 @@
 package com.clerk.ui.organizationprofile.form
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +33,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import coil3.compose.SubcomposeAsyncImage
@@ -46,6 +49,7 @@ import com.clerk.ui.core.dimens.dp24
 import com.clerk.ui.core.dimens.dp32
 import com.clerk.ui.core.dimens.dp8
 import com.clerk.ui.core.dimens.dp80
+import com.clerk.ui.core.menu.menuStateDescription
 import com.clerk.ui.theme.ClerkMaterialTheme
 
 @Composable
@@ -69,6 +73,7 @@ internal fun OrganizationAvatarLogoSection(
         text =
           stringResource(if (logoModel == null) R.string.upload_logo else R.string.change_logo),
         isEnabled = enabled,
+        isExpanded = menuExpanded,
         onClick = { menuExpanded = true },
       )
       LogoUploadMenu(
@@ -161,9 +166,21 @@ private fun DashedLogoPlaceholder() {
 }
 
 @Composable
-private fun LogoMenuButton(text: String, isEnabled: Boolean, onClick: () -> Unit) {
+private fun LogoMenuButton(
+  text: String,
+  isEnabled: Boolean,
+  isExpanded: Boolean,
+  onClick: () -> Unit,
+) {
+  val menuState = menuStateDescription(isExpanded)
   Surface(
-    modifier = Modifier.height(dp32).clickable(enabled = isEnabled, onClick = onClick),
+    onClick = onClick,
+    modifier =
+      Modifier.height(dp32).semantics {
+        role = Role.DropdownList
+        stateDescription = menuState
+      },
+    enabled = isEnabled,
     shape = ClerkMaterialTheme.shape,
     color = ClerkMaterialTheme.colors.background,
     border = BorderStroke(dp1, ClerkMaterialTheme.computedColors.buttonBorder),

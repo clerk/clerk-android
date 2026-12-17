@@ -171,6 +171,8 @@
     <string name="desktop_device">Комп\'ютер</string>
     <string name="this_device">Цей пристрій</string>
     <string name="more_options">Інші параметри</string>
+    <string name="menu_expanded">Розгорнуто</string>
+    <string name="menu_collapsed">Згорнуто</string>
     <string name="active_devices">Активні пристрої</string>
     <string name="primary">Основний</string>
     <string name="sign_out_of_this_device">Вийти на цьому пристрої</string>

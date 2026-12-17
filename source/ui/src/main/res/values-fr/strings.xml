@@ -115,6 +115,8 @@
     <string name="desktop_device">Appareil de bureau</string>
     <string name="this_device">Cet appareil</string>
     <string name="more_options">Plus d\'options</string>
+    <string name="menu_expanded">Déplié</string>
+    <string name="menu_collapsed">Replié</string>
     <string name="active_devices">Appareils actifs</string>
     <string name="primary">Principal</string>
     <string name="sign_out_of_this_device">Se déconnecter de cet appareil</string>

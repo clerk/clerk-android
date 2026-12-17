@@ -115,6 +115,8 @@
     <string name="desktop_device">جهاز سطح المكتب</string>
     <string name="this_device">هذا الجهاز</string>
     <string name="more_options">خيارات أكثر</string>
+    <string name="menu_expanded">موسّع</string>
+    <string name="menu_collapsed">مطوي</string>
     <string name="active_devices">الأجهزة النشطة</string>
     <string name="primary">أساسي</string>
     <string name="sign_out_of_this_device">تسجيل الخروج من هذا الجهاز</string>

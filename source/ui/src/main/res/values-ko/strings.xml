@@ -115,6 +115,8 @@
     <string name="desktop_device">데스크톱 기기</string>
     <string name="this_device">이 기기</string>
     <string name="more_options">더 많은 옵션</string>
+    <string name="menu_expanded">펼쳐짐</string>
+    <string name="menu_collapsed">접힘</string>
     <string name="active_devices">활성 기기</string>
     <string name="primary">기본</string>
     <string name="sign_out_of_this_device">이 기기에서 로그아웃</string>

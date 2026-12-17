@@ -2,9 +2,7 @@ package com.clerk.ui.organizationprofile.invite
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +13,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -34,6 +35,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role as SemanticsRole
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -55,6 +60,7 @@ import com.clerk.ui.core.dimens.dp4
 import com.clerk.ui.core.dimens.dp8
 import com.clerk.ui.core.error.ClerkErrorSnackbar
 import com.clerk.ui.core.input.ClerkTextField
+import com.clerk.ui.core.menu.menuStateDescription
 import com.clerk.ui.theme.ClerkMaterialTheme
 
 @Composable
@@ -190,7 +196,7 @@ private fun InviteMembersContent(
 }
 
 @Composable
-private fun RoleSelector(
+internal fun RoleSelector(
   roles: List<Role>,
   selectedRoleKey: String?,
   isLoading: Boolean,
@@ -225,6 +231,7 @@ private fun RoleSelector(
   }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RoleDropdown(
   roles: List<Role>,
@@ -233,10 +240,18 @@ private fun RoleDropdown(
 ) {
   var expanded by rememberSaveable { mutableStateOf(false) }
   val selectedRole = roles.firstOrNull { it.key == selectedRoleKey } ?: roles.first()
+  val menuState = menuStateDescription(expanded)
 
-  Box {
+  ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
     Surface(
-      modifier = Modifier.height(dp32).clickable { expanded = true },
+      onClick = { expanded = true },
+      modifier =
+        Modifier.height(dp32)
+          .menuAnchor(type = ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+          .semantics {
+            role = SemanticsRole.DropdownList
+            stateDescription = menuState
+          },
       shape = ClerkMaterialTheme.shape,
       color = ClerkMaterialTheme.colors.background,
       border = BorderStroke(dp1, ClerkMaterialTheme.computedColors.buttonBorder),

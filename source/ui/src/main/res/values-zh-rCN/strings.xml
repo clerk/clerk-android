@@ -115,6 +115,8 @@
     <string name="desktop_device">桌面设备</string>
     <string name="this_device">此设备</string>
     <string name="more_options">更多选项</string>
+    <string name="menu_expanded">已展开</string>
+    <string name="menu_collapsed">已折叠</string>
     <string name="active_devices">活动设备</string>
     <string name="primary">主要</string>
     <string name="sign_out_of_this_device">退出此设备</string>

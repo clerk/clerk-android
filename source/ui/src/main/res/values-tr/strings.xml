@@ -171,6 +171,8 @@
     <string name="desktop_device">Masaüstü cihaz</string>
     <string name="this_device">Bu cihaz</string>
     <string name="more_options">Diğer seçenekler</string>
+    <string name="menu_expanded">Genişletildi</string>
+    <string name="menu_collapsed">Daraltıldı</string>
     <string name="active_devices">Etkin cihazlar</string>
     <string name="primary">Birincil</string>
     <string name="sign_out_of_this_device">Bu cihazda oturumu kapat</string>

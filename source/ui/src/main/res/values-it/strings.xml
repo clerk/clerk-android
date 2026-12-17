@@ -115,6 +115,8 @@
     <string name="desktop_device">Dispositivo desktop</string>
     <string name="this_device">Questo dispositivo</string>
     <string name="more_options">Altre opzioni</string>
+    <string name="menu_expanded">Espanso</string>
+    <string name="menu_collapsed">Compresso</string>
     <string name="active_devices">Dispositivi attivi</string>
     <string name="primary">Principale</string>
     <string name="sign_out_of_this_device">Esci da questo dispositivo</string>
