@@ -13,6 +13,10 @@ import kotlinx.serialization.json.Json
 internal data class RestoreCredentialState(
   val signInAttempted: Boolean = false,
   val deviceKeyUserId: String? = null,
+  /** The passkey of [deviceKeyUserId] that this device's restore credential signs in with. */
+  val deviceKeyPasskeyId: String? = null,
+  /** The cloud backup choice [deviceKeyUserId]'s restore credential was created with, if known. */
+  val deviceKeyCloudBackupEnabled: Boolean? = null,
   val createdPasskey: RestorePasskey? = null,
   val pendingSignInId: String? = null,
   val restoredSessionId: String? = null,

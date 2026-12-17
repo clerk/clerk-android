@@ -564,12 +564,22 @@ class RestoreCredentialsTest {
     coVerify(exactly = 1) { signInApi.createSignIn(any()) }
   }
 
-  private fun signedInAs(userId: String, sessionId: String = session.id) {
+  private fun signedInAs(
+    userId: String,
+    sessionId: String = session.id,
+    passkeys: List<Passkey> = listOf(preparedPasskey("passkey_1"), preparedPasskey("passkey_2")),
+  ) {
     val signedInSession = session.copy(id = sessionId)
     every { Clerk.activeSession } returns signedInSession
     every { Clerk.session } returns signedInSession
-    every { Clerk.user } returns mockk<User>(relaxed = true) { every { id } returns userId }
+    every { Clerk.user } returns userWith(userId, passkeys)
   }
+
+  private fun userWith(userId: String, passkeys: List<Passkey>): User =
+    mockk(relaxed = true) {
+      every { id } returns userId
+      every { this@mockk.passkeys } returns passkeys
+    }
 
   private fun signedOut() {
     every { Clerk.activeSession } returns null
@@ -612,13 +622,18 @@ class RestoreCredentialsTest {
   private fun Throwable.suppressedIncludingRecoveredCause(): List<Throwable> =
     generateSequence(this) { it.cause }.flatMap { it.suppressed.asSequence() }.toList()
 
-  private fun preparedPasskey(id: String = "passkey_1"): Passkey {
+  private fun preparedPasskey(
+    id: String = "passkey_1",
+    lastUsedAt: Long? = null,
+    name: String = "Restore credential",
+  ): Passkey {
     return Passkey(
       id = id,
-      name = "Restore credential",
+      name = name,
       verification = Verification(nonce = REGISTRATION_REQUEST_JSON),
       createdAt = 0,
       updatedAt = 0,
+      lastUsedAt = lastUsedAt,
     )
   }
 
