@@ -37,6 +37,7 @@ import com.clerk.api.session.fetchToken
 import com.clerk.api.sharedsession.SharedSessionSyncCoordinator
 import com.clerk.api.storage.StorageHelper
 import com.clerk.api.storage.StorageKey
+import java.io.IOException
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Clock
@@ -356,7 +357,13 @@ internal class ConfigurationManager(
 
   suspend fun deviceBindingProof(method: String, url: String, authorization: String?): String? {
     val signing = hostSigning ?: return null
-    return scope.async { signing.proof(method, url, authorization) }.await()
+    val proof = scope.async { signing.proof(method, url, authorization) }
+    return try {
+      proof.await()
+    } catch (e: CancellationException) {
+      currentCoroutineContext().ensureActive()
+      throw IOException("Clerk was reset while this request waited for a proof", e)
+    }
   }
 
   private fun deleteDeviceKeyNow(): Boolean {
