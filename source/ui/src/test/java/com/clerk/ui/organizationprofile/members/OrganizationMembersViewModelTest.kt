@@ -31,10 +31,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonNull
 
@@ -149,6 +151,42 @@ class OrganizationMembersViewModelTest {
     val state = viewModel.state.value
     assertEquals(listOf(first, second), state.members)
     assertFalse(state.membersHasNextPage)
+  }
+
+  @Test
+  fun `a load-more page that lands after a search is dropped`() = runTest {
+    val organization = organization()
+    val viewer = viewerMembership()
+    val first = member("mem_1", "Ada", "Lovelace")
+    val second = member("mem_2", "Grace", "Hopper")
+    val searched = member("mem_3", "Ada", "Byron")
+    val secondPage = CompletableDeferred<ClerkPaginatedResponse<OrganizationMembership>>()
+    stubManageResources(organization)
+    coEvery { organization.getOrganizationMemberships(query = null, limit = 1, offset = 0) } returns
+      ClerkResult.success(ClerkPaginatedResponse(data = listOf(first), totalCount = 3))
+    coEvery {
+      organization.getOrganizationMemberships(query = null, limit = 1, offset = 1)
+    } coAnswers { ClerkResult.success(secondPage.await()) }
+    coEvery {
+      organization.getOrganizationMemberships(query = "ada", limit = 1, offset = 0)
+    } returns ClerkResult.success(ClerkPaginatedResponse(data = listOf(searched), totalCount = 1))
+
+    val viewModel = viewModel(pageSize = 1)
+    viewModel.load(organization = organization, membership = viewer, domainsEnabled = true)
+    advanceUntilIdle()
+    viewModel.loadMoreMembers()
+    runCurrent()
+    viewModel.setMemberQuery("ada")
+    advanceTimeBy(300)
+    advanceUntilIdle()
+    secondPage.complete(ClerkPaginatedResponse(data = listOf(second), totalCount = 3))
+    advanceUntilIdle()
+
+    val state = viewModel.state.value
+    assertEquals(listOf(searched), state.members)
+    assertEquals(1, state.membersTotalCount)
+    assertFalse(state.membersHasNextPage)
+    assertFalse(state.isLoadingMoreMembers)
   }
 
   @Test
