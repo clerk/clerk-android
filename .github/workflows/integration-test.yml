@@ -3,6 +3,10 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
+      checkout_ref:
+        description: Commit or ref to check out. Defaults to the triggering commit.
+        required: false
+        type: string
       require_key:
         description: Fail when CLERK_INTEGRATION_TEST_PK is empty, instead of skipping every test.
         required: false
@@ -40,6 +44,8 @@ jobs:
           fi
 
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.checkout_ref || github.sha }}
 
       - name: Set up JDK 21
         uses: actions/setup-java@v6
