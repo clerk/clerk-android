@@ -1131,9 +1131,9 @@ public object Clerk {
    * call returns a new proof, so call it for every attempt of the request.
    *
    * The host gets proofs only when it configured Clerk with
-   * [ClerkConfigurationOptions.withHostSignsRequests] and the instance turns device binding on, or
-   * when [authorization] is already bound to this device's key. Otherwise, and before [initialize],
-   * this returns null.
+   * [ClerkConfigurationOptions.withHostSignsRequests]. With that opt-in, it gets one when the
+   * instance turns device binding on or when [authorization] is already bound to this device's key.
+   * Without the opt-in, otherwise, and before [initialize], this returns null.
    *
    * @param method The method the request sends on the wire, not a `_method` override.
    * @param url The full request URL. The proof leaves out its query and fragment.
