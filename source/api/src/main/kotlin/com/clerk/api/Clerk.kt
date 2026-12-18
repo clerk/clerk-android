@@ -1133,7 +1133,9 @@ public object Clerk {
    * The host gets proofs only when it configured Clerk with
    * [ClerkConfigurationOptions.withHostSignsRequests]. With that opt-in, it gets one when the
    * instance turns device binding on or when [authorization] is already bound to this device's key.
-   * Without the opt-in, otherwise, and before [initialize], this returns null.
+   * Without the opt-in, otherwise, and before [initialize], this returns null. It also returns null
+   * when Clerk is configured with [ClerkConfigurationOptions.sharedSessionSync], which keeps the
+   * client unbound even with the opt-in.
    *
    * @param method The method the request sends on the wire, not a `_method` override.
    * @param url The full request URL. The proof leaves out its query and fragment.
@@ -1466,6 +1468,9 @@ public data class ClerkConfigurationOptions(
   /**
    * Whether a framework host's own runtime signs its Frontend API requests with
    * [Clerk.deviceBindingProof]. Set it with [withHostSignsRequests]. Defaults to `false`.
+   *
+   * [copy] does not keep it, so call [withHostSignsRequests] after any [copy]. Without it, a host
+   * that sends an `x-clerk-host-sdk` header keeps the client unbound and gets no proofs.
    */
   val hostSignsRequests: Boolean
     get() = _hostSignsRequests
@@ -1503,7 +1508,9 @@ public data class ClerkConfigurationOptions(
    * Returns a copy of these options for a framework host whose own runtime signs every Frontend API
    * request it sends with [Clerk.deviceBindingProof]. The client is then bound to this device's
    * key, and this SDK signs its own requests too. Without it, a host that names itself in an
-   * `x-clerk-host-sdk` header keeps the client unbound.
+   * `x-clerk-host-sdk` header keeps the client unbound. [sharedSessionSync] keeps the client
+   * unbound too, and it wins over this opt-in. [copy] drops the opt-in, so call this after any
+   * [copy].
    */
   @FrameworkIntegrationApi
   public fun withHostSignsRequests(): ClerkConfigurationOptions =
