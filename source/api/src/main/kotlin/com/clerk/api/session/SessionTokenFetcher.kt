@@ -421,7 +421,7 @@ internal class SessionTokenFetcher(private val jwtManager: JWTManager = JWTManag
       (tokensRequest as? ClerkResult.Failure)?.error?.errors.orEmpty().any {
         it.code?.lowercase() in sessionInvalidationErrorCodes
       }
-    if (invalidSession && Clerk.session?.id == context.session.id) {
+    if (invalidSession) {
       ClerkLogger.w("The session can no longer issue tokens. Removing it from the local client.")
       removeSession(context.session.id)
       Clerk.removeInvalidatedSession(context.session.id)
