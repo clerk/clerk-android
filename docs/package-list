@@ -54,6 +54,7 @@ com.clerk.ui.organizationlist
 com.clerk.ui.organizationprofile
 com.clerk.ui.organizationprofile.custom
 com.clerk.ui.organizationswitcher
+com.clerk.ui.reverification
 com.clerk.ui.signin.code
 com.clerk.ui.signup.code
 com.clerk.ui.signup.collectfield
