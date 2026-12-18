@@ -17,6 +17,8 @@ internal data class Environment(
   @Serializable(with = NativeAppSettingsOrDefaultSerializer::class)
   @SerialName("native_app_settings")
   val nativeAppSettings: NativeAppSettings = NativeAppSettings(),
+  @SerialName("native_device_binding")
+  val nativeDeviceBinding: NativeDeviceBinding = NativeDeviceBinding.OFF,
 ) {
   val passkeyIsEnabled: Boolean
     get() = userSettings.attributes.any { (key, value) -> key == "passkey" && value.enabled }
