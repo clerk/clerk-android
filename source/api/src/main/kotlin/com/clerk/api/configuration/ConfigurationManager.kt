@@ -24,6 +24,7 @@ import com.clerk.api.network.model.error.ClerkErrorResponse
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.network.serialization.fold
 import com.clerk.api.network.serialization.logSummary
+import com.clerk.api.network.useragent.ClerkUserAgent
 import com.clerk.api.redirect.RedirectCoordinator
 import com.clerk.api.restorecredentials.RestoreCredentials
 import com.clerk.api.session.GetTokenOptions
@@ -220,6 +221,7 @@ internal class ConfigurationManager(
     Clerk.baseUrl = baseUrl
     Clerk.applicationId = context.applicationContext.packageName
     AppVersionSupport.configure(AppBuild.from(context.applicationContext))
+    ClerkUserAgent.configure(context.applicationContext)
     UpdateRequiredViewLauncher.start(
       context = context.applicationContext,
       enabled = options?.updateRequiredViewEnabled != false,
