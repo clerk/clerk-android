@@ -29,6 +29,7 @@ Clerk's test mode makes all of this safe to type into the real app.
 | Continue on the start screen | `clerk.auth.start.continue` |
 | Sign-in code field | `clerk.auth.signIn.code` |
 | Sign-in password field | `clerk.auth.signIn.password` |
+| Continue on the sign-in password screen | `clerk.auth.signIn.continue` |
 | `Use another method` (code, password, and email link screens) | `clerk.auth.signIn.useAnotherMethod` |
 | Pick a method from the list | `clerk.auth.signIn.alternativeMethod.<strategy>`, for example `clerk.auth.signIn.alternativeMethod.email_code` |
 | Sign-up email, password, continue | `clerk.auth.signUp.emailAddress`, `clerk.auth.signUp.password`, `clerk.auth.signUp.continue` |
