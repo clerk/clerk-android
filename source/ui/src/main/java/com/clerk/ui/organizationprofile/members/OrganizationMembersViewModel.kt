@@ -24,11 +24,13 @@ import com.clerk.api.organizations.updateMembership
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 internal class OrganizationMembersViewModel(
@@ -43,6 +45,7 @@ internal class OrganizationMembersViewModel(
   private var membership: OrganizationMembership? = null
   private var domainsEnabled: Boolean = false
   private var searchJob: Job? = null
+  private var membersPageJob = newMembersPageJob()
   private var lastLoadRequest: MembersLoadRequest? = null
 
   fun load(
@@ -80,6 +83,7 @@ internal class OrganizationMembersViewModel(
     this.domainsEnabled = domainsEnabled
     val tabs = organizationMembersAvailableTabs(membership, domainsEnabled)
 
+    cancelMembersPage()
     mutableState.update { current ->
       current.copy(
         availableTabs = tabs,
@@ -90,6 +94,7 @@ internal class OrganizationMembersViewModel(
         isLoadingInitial = true,
         errorMessage = null,
         isSearchingMembers = false,
+        isLoadingMoreMembers = false,
         hasRoleSetMigration = false,
       )
     }
@@ -111,7 +116,10 @@ internal class OrganizationMembersViewModel(
 
   fun setMemberQuery(query: String) {
     if (query == mutableState.value.memberQuery) return
-    mutableState.update { it.copy(memberQuery = query, isSearchingMembers = true) }
+    cancelMembersPage()
+    mutableState.update {
+      it.copy(memberQuery = query, isSearchingMembers = true, isLoadingMoreMembers = false)
+    }
     searchJob?.cancel()
     searchJob =
       viewModelScope.launch(dispatcher) {
@@ -123,13 +131,14 @@ internal class OrganizationMembersViewModel(
   fun submitMemberSearch() {
     searchJob?.cancel()
     searchJob = null
-    mutableState.update { it.copy(isSearchingMembers = true) }
+    cancelMembersPage()
+    mutableState.update { it.copy(isSearchingMembers = true, isLoadingMoreMembers = false) }
     viewModelScope.launch(dispatcher) { loadMembers(reset = true) }
   }
 
   fun loadMoreMembers() {
     if (!mutableState.value.membersHasNextPage || mutableState.value.isLoadingMoreMembers) return
-    viewModelScope.launch(dispatcher) { loadMembers(reset = false) }
+    viewModelScope.launch(membersPageJob + dispatcher) { loadMembers(reset = false) }
   }
 
   fun loadMoreInvitations() {
@@ -380,6 +389,13 @@ internal class OrganizationMembersViewModel(
   private fun mutationFailed(errorMessage: String) {
     mutableState.update { it.copy(activeMutationId = null, errorMessage = errorMessage) }
   }
+
+  private fun cancelMembersPage() {
+    membersPageJob.cancel()
+    membersPageJob = newMembersPageJob()
+  }
+
+  private fun newMembersPageJob() = SupervisorJob(viewModelScope.coroutineContext.job)
 
   private data class MembersLoadRequest(
     val organizationId: String,
