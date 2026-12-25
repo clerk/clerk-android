@@ -20,13 +20,288 @@ on:
         required: false
         type: boolean
         default: true
+      api_version:
+        description: "New CLERK_API_VERSION (SemVer, e.g. 1.5.2). Leave blank to keep gradle.properties."
+        required: false
+        type: string
+        default: ""
+      ui_version:
+        description: "New CLERK_UI_VERSION (SemVer, e.g. 1.5.2). Leave blank to keep gradle.properties."
+        required: false
+        type: string
+        default: ""
+      telemetry_version:
+        description: "New CLERK_TELEMETRY_VERSION (SemVer, e.g. 1.1.3). Leave blank to keep gradle.properties."
+        required: false
+        type: string
+        default: ""
+
+concurrency:
+  group: manual-publish
+  cancel-in-progress: false
 
 jobs:
+  authorize:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+    steps:
+      - name: Ensure actor is maintainer or admin on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          set -euo pipefail
+
+          ref_name="${GITHUB_REF#refs/heads/}"
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Manual Publish must be run from 'main'. Current ref is '$ref_name'."
+            exit 1
+          fi
+
+          actor="${TRIGGERING_ACTOR:-$GITHUB_ACTOR}"
+          response="$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$actor/permission")"
+          permission="$(jq -r '.permission // ""' <<<"$response" | tr '[:upper:]' '[:lower:]')"
+          role="$(jq -r '.role_name // .permission // ""' <<<"$response" | tr '[:upper:]' '[:lower:]')"
+
+          echo "Actor '$actor' has role='$role', permission='$permission'"
+          if [ "$role" != "maintain" ] && [ "$role" != "admin" ]; then
+            echo "::error::Only maintainers or admins can run Manual Publish. Actor '$actor' has role '$role' (permission '$permission')."
+            exit 1
+          fi
+
+  prepare-release:
+    runs-on: ubuntu-latest
+    needs: [authorize]
+    if: github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+    outputs:
+      release_sha: ${{ steps.prepare.outputs.release_sha }}
+      release_branch: ${{ steps.prepare.outputs.release_branch }}
+      version_already_set: ${{ steps.prepare.outputs.version_already_set }}
+      version: ${{ steps.prepare.outputs.version }}
+      tag_name: ${{ steps.prepare.outputs.tag_name }}
+      clerk_api_version: ${{ steps.prepare.outputs.clerk_api_version }}
+      clerk_ui_version: ${{ steps.prepare.outputs.clerk_ui_version }}
+      clerk_telemetry_version: ${{ steps.prepare.outputs.clerk_telemetry_version }}
+    steps:
+      - name: Checkout triggering commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          token: ${{ secrets.ANDROID_RELEASE_PUSH_TOKEN || github.token }}
+
+      - name: Validate version inputs and prepare release commit
+        id: prepare
+        env:
+          PUBLISH_API: ${{ github.event.inputs.publish_api }}
+          PUBLISH_UI: ${{ github.event.inputs.publish_ui }}
+          PUBLISH_TELEMETRY: ${{ github.event.inputs.publish_telemetry }}
+          INPUT_API_VERSION: ${{ github.event.inputs.api_version }}
+          INPUT_UI_VERSION: ${{ github.event.inputs.ui_version }}
+          INPUT_TELEMETRY_VERSION: ${{ github.event.inputs.telemetry_version }}
+          HAS_PUSH_TOKEN: ${{ secrets.ANDROID_RELEASE_PUSH_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+
+          if [ "$PUBLISH_API" != "true" ] && [ "$PUBLISH_UI" != "true" ] && [ "$PUBLISH_TELEMETRY" != "true" ]; then
+            echo "::error::No modules selected for publishing."
+            exit 1
+          fi
+
+          trim() {
+            printf '%s' "$1" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+          }
+
+          validate_semver() {
+            local name="$1"
+            local value="$2"
+            if [ -n "$value" ] && [[ ! "$value" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$ ]]; then
+              echo "::error::Invalid $name: '$value'. Expected SemVer without a 'v' prefix (for example 1.5.2 or 1.5.2-rc.1)."
+              exit 1
+            fi
+          }
+
+          INPUT_API_VERSION="$(trim "$INPUT_API_VERSION")"
+          INPUT_UI_VERSION="$(trim "$INPUT_UI_VERSION")"
+          INPUT_TELEMETRY_VERSION="$(trim "$INPUT_TELEMETRY_VERSION")"
+
+          validate_semver "api_version" "$INPUT_API_VERSION"
+          validate_semver "ui_version" "$INPUT_UI_VERSION"
+          validate_semver "telemetry_version" "$INPUT_TELEMETRY_VERSION"
+
+          if [ -n "$INPUT_API_VERSION" ] && [ "$PUBLISH_API" != "true" ]; then
+            echo "::error::api_version ('$INPUT_API_VERSION') was provided, but publish_api is not enabled."
+            exit 1
+          fi
+          if [ -n "$INPUT_UI_VERSION" ] && [ "$PUBLISH_UI" != "true" ]; then
+            echo "::error::ui_version ('$INPUT_UI_VERSION') was provided, but publish_ui is not enabled."
+            exit 1
+          fi
+          if [ -n "$INPUT_TELEMETRY_VERSION" ] && [ "$PUBLISH_TELEMETRY" != "true" ]; then
+            echo "::error::telemetry_version ('$INPUT_TELEMETRY_VERSION') was provided, but publish_telemetry is not enabled."
+            exit 1
+          fi
+
+          CURRENT_API_VERSION="$(awk -F= '/^CLERK_API_VERSION=/{print $2}' gradle.properties | tr -d '[:space:]')"
+          CURRENT_UI_VERSION="$(awk -F= '/^CLERK_UI_VERSION=/{print $2}' gradle.properties | tr -d '[:space:]')"
+          CURRENT_TELEMETRY_VERSION="$(awk -F= '/^CLERK_TELEMETRY_VERSION=/{print $2}' gradle.properties | tr -d '[:space:]')"
+
+          if [ -z "$CURRENT_API_VERSION" ] || [ -z "$CURRENT_UI_VERSION" ] || [ -z "$CURRENT_TELEMETRY_VERSION" ]; then
+            echo "::error::Failed to read Clerk release versions from gradle.properties."
+            exit 1
+          fi
+
+          CLERK_API_VERSION="${INPUT_API_VERSION:-$CURRENT_API_VERSION}"
+          CLERK_UI_VERSION="${INPUT_UI_VERSION:-$CURRENT_UI_VERSION}"
+          CLERK_TELEMETRY_VERSION="${INPUT_TELEMETRY_VERSION:-$CURRENT_TELEMETRY_VERSION}"
+
+          # SDK releases use the API version. Telemetry-only releases use the telemetry version so
+          # they can be published independently without colliding with SDK release tags.
+          if [ "$PUBLISH_API" != "true" ] && [ "$PUBLISH_UI" != "true" ] && [ "$PUBLISH_TELEMETRY" = "true" ]; then
+            TAG_NAME="telemetry-v$CLERK_TELEMETRY_VERSION"
+            RELEASE_VERSION="$CLERK_TELEMETRY_VERSION"
+          else
+            TAG_NAME="v$CLERK_API_VERSION"
+            RELEASE_VERSION="$CLERK_API_VERSION"
+          fi
+
+          version_already_set="false"
+          release_branch=""
+
+          if [ "$CLERK_API_VERSION" = "$CURRENT_API_VERSION" ] && [ "$CLERK_UI_VERSION" = "$CURRENT_UI_VERSION" ] && [ "$CLERK_TELEMETRY_VERSION" = "$CURRENT_TELEMETRY_VERSION" ]; then
+            version_already_set="true"
+            echo "gradle.properties already contains the target versions."
+          fi
+
+          existing_tag_sha="$(git ls-remote --tags origin "refs/tags/$TAG_NAME^{}" | awk '{print $1}')"
+          if [ -z "$existing_tag_sha" ]; then
+            existing_tag_sha="$(git ls-remote --tags origin "refs/tags/$TAG_NAME" | awk '{print $1}')"
+          fi
+          head_sha="$(git rev-parse HEAD)"
+
+          if [ -n "$existing_tag_sha" ]; then
+            if [ "$version_already_set" != "true" ] || [ "$existing_tag_sha" != "$head_sha" ]; then
+              echo "::error::Tag '$TAG_NAME' already exists on origin at $existing_tag_sha."
+              exit 1
+            fi
+          fi
+
+          if [ "$version_already_set" != "true" ]; then
+            if [ "$HAS_PUSH_TOKEN" != "true" ]; then
+              echo "::error::ANDROID_RELEASE_PUSH_TOKEN must be configured with clerk/clerk-android contents write access (authenticating as clerk-cookie) to update gradle.properties during Manual Publish."
+              exit 1
+            fi
+
+            CLERK_API_VERSION="$CLERK_API_VERSION" \
+            CLERK_UI_VERSION="$CLERK_UI_VERSION" \
+            CLERK_TELEMETRY_VERSION="$CLERK_TELEMETRY_VERSION" \
+            node <<'NODE'
+            const fs = require('fs');
+
+            const path = 'gradle.properties';
+            const updates = {
+              CLERK_API_VERSION: process.env.CLERK_API_VERSION,
+              CLERK_UI_VERSION: process.env.CLERK_UI_VERSION,
+              CLERK_TELEMETRY_VERSION: process.env.CLERK_TELEMETRY_VERSION,
+            };
+
+            let source = fs.readFileSync(path, 'utf8');
+            for (const [key, value] of Object.entries(updates)) {
+              const pattern = new RegExp(`^(${key}=)[^\\r\\n]*`, 'm');
+              if (!pattern.test(source)) {
+                throw new Error(`Could not find ${key} in ${path}`);
+              }
+              source = source.replace(pattern, `$1${value}`);
+            }
+
+            fs.writeFileSync(path, source);
+          NODE
+
+            UPDATED_API_VERSION="$(awk -F= '/^CLERK_API_VERSION=/{print $2}' gradle.properties | tr -d '[:space:]')"
+            UPDATED_UI_VERSION="$(awk -F= '/^CLERK_UI_VERSION=/{print $2}' gradle.properties | tr -d '[:space:]')"
+            UPDATED_TELEMETRY_VERSION="$(awk -F= '/^CLERK_TELEMETRY_VERSION=/{print $2}' gradle.properties | tr -d '[:space:]')"
+
+            if [ "$UPDATED_API_VERSION" != "$CLERK_API_VERSION" ] || [ "$UPDATED_UI_VERSION" != "$CLERK_UI_VERSION" ] || [ "$UPDATED_TELEMETRY_VERSION" != "$CLERK_TELEMETRY_VERSION" ]; then
+              echo "::error::Failed to verify updated versions in gradle.properties."
+              exit 1
+            fi
+
+            api_changed="false"
+            ui_changed="false"
+            telemetry_changed="false"
+            [ "$CLERK_API_VERSION" != "$CURRENT_API_VERSION" ] && api_changed="true"
+            [ "$CLERK_UI_VERSION" != "$CURRENT_UI_VERSION" ] && ui_changed="true"
+            [ "$CLERK_TELEMETRY_VERSION" != "$CURRENT_TELEMETRY_VERSION" ] && telemetry_changed="true"
+
+            if { [ "$api_changed" = "true" ] || [ "$ui_changed" = "true" ]; } && [ "$CLERK_API_VERSION" = "$CLERK_UI_VERSION" ]; then
+              if [ "$telemetry_changed" = "true" ]; then
+                commit_message="chore(release): bump clerk-android to $CLERK_API_VERSION and telemetry to $CLERK_TELEMETRY_VERSION"
+              else
+                commit_message="chore(release): bump clerk-android to $CLERK_API_VERSION"
+              fi
+            elif [ "$api_changed" = "false" ] && [ "$ui_changed" = "false" ] && [ "$telemetry_changed" = "true" ]; then
+              commit_message="chore(release): bump clerk-android-telemetry to $CLERK_TELEMETRY_VERSION"
+            else
+              commit_message="chore(release): bump versions (api=$CLERK_API_VERSION, ui=$CLERK_UI_VERSION, telemetry=$CLERK_TELEMETRY_VERSION)"
+            fi
+
+            git config user.name "clerk-cookie"
+            git config user.email "cookie@clerk.dev"
+            git add gradle.properties
+
+            if git diff --cached --quiet; then
+              echo "::error::No changes to commit for gradle.properties version bump."
+              exit 1
+            fi
+
+            git commit -m "$commit_message"
+
+            release_branch="release-sdk/$TAG_NAME"
+            remote_branch_sha="$(git ls-remote --heads origin "$release_branch" | awk '{print $1}')"
+            if [ -n "$remote_branch_sha" ]; then
+              git push --force-with-lease="refs/heads/$release_branch:$remote_branch_sha" origin "HEAD:refs/heads/$release_branch"
+            else
+              git push origin "HEAD:refs/heads/$release_branch"
+            fi
+          fi
+
+          release_sha="$(git rev-parse HEAD)"
+
+          {
+            echo "release_sha=$release_sha"
+            echo "release_branch=$release_branch"
+            echo "version_already_set=$version_already_set"
+            echo "version=$RELEASE_VERSION"
+            echo "tag_name=$TAG_NAME"
+            echo "clerk_api_version=$CLERK_API_VERSION"
+            echo "clerk_ui_version=$CLERK_UI_VERSION"
+            echo "clerk_telemetry_version=$CLERK_TELEMETRY_VERSION"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Prepared release versions:"
+          echo "  clerk-android-api: $CLERK_API_VERSION"
+          echo "  clerk-android-ui: $CLERK_UI_VERSION"
+          echo "  clerk-android-telemetry: $CLERK_TELEMETRY_VERSION"
+          echo "Selected modules:"
+          echo "  clerk-android-api: $PUBLISH_API"
+          echo "  clerk-android-ui: $PUBLISH_UI"
+          echo "  clerk-android-telemetry: $PUBLISH_TELEMETRY"
+          echo "Tag name: $TAG_NAME"
+          echo "Release commit: $release_sha"
+
   verify:
     runs-on: blacksmith-4vcpu-ubuntu-2404
+    needs: [prepare-release]
+    if: always() && !cancelled() && (github.event_name == 'release' || needs.prepare-release.result == 'success')
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare-release.outputs.release_sha || github.sha }}
 
       - name: Set up JDK 21
         uses: actions/setup-java@v6
@@ -62,92 +337,126 @@ jobs:
           --build-cache --parallel --continue
 
   verify-e2e:
+    needs: [prepare-release]
+    if: always() && !cancelled() && (github.event_name == 'release' || needs.prepare-release.result == 'success')
     uses: ./.github/workflows/verify-e2e.yml
     with:
+      checkout_ref: ${{ needs.prepare-release.outputs.release_sha }}
       runner: blacksmith-4vcpu-ubuntu-2404
     secrets:
       MOBILE_VERIFICATION_PLATFORM_API_KEY: ${{ secrets.MOBILE_VERIFICATION_PLATFORM_API_KEY }}
 
   integration-test:
+    needs: [prepare-release]
+    if: always() && !cancelled() && (github.event_name == 'release' || needs.prepare-release.result == 'success')
     uses: ./.github/workflows/integration-test.yml
     with:
+      checkout_ref: ${{ needs.prepare-release.outputs.release_sha }}
       require_key: true
       runner: blacksmith-4vcpu-ubuntu-2404
     secrets:
       CLERK_INTEGRATION_TEST_PK: ${{ secrets.CLERK_INTEGRATION_TEST_PK }}
 
   paparazzi-verify:
+    needs: [prepare-release]
+    if: always() && !cancelled() && (github.event_name == 'release' || needs.prepare-release.result == 'success')
     uses: ./.github/workflows/paparazzi-verify.yml
     with:
+      checkout_ref: ${{ needs.prepare-release.outputs.release_sha }}
       runner: blacksmith-4vcpu-ubuntu-2404
 
   create-release:
     runs-on: ubuntu-latest
-    needs: [verify, verify-e2e, integration-test, paparazzi-verify]
+    needs: [prepare-release, verify, verify-e2e, integration-test, paparazzi-verify]
     if: github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: write
     outputs:
-      version: ${{ steps.get_version.outputs.version }}
-      tag_name: ${{ steps.get_version.outputs.tag_name }}
+      version: ${{ steps.verify_versions.outputs.version }}
+      tag_name: ${{ steps.verify_versions.outputs.tag_name }}
+      release_sha: ${{ needs.prepare-release.outputs.release_sha }}
 
     steps:
-      - name: Checkout code
+      - name: Checkout release commit
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # Fetch all history for tags
+          ref: ${{ needs.prepare-release.outputs.release_sha }}
+          fetch-depth: 0 # Fetch all history for tags and stale-main check
+          token: ${{ needs.prepare-release.outputs.version_already_set != 'true' && secrets.ANDROID_RELEASE_PUSH_TOKEN || github.token }}
 
-      - name: Get versions from gradle.properties
-        id: get_version
+      - name: Verify versions in gradle.properties
+        id: verify_versions
         env:
-          PUBLISH_API: ${{ github.event.inputs.publish_api }}
-          PUBLISH_UI: ${{ github.event.inputs.publish_ui }}
-          PUBLISH_TELEMETRY: ${{ github.event.inputs.publish_telemetry }}
+          EXPECTED_API_VERSION: ${{ needs.prepare-release.outputs.clerk_api_version }}
+          EXPECTED_UI_VERSION: ${{ needs.prepare-release.outputs.clerk_ui_version }}
+          EXPECTED_TELEMETRY_VERSION: ${{ needs.prepare-release.outputs.clerk_telemetry_version }}
+          RELEASE_VERSION: ${{ needs.prepare-release.outputs.version }}
+          TAG_NAME: ${{ needs.prepare-release.outputs.tag_name }}
         run: |
-          CLERK_API_VERSION=$(awk -F= '/^CLERK_API_VERSION=/{print $2}' gradle.properties | tr -d '[:space:]')
-          CLERK_TELEMETRY_VERSION=$(awk -F= '/^CLERK_TELEMETRY_VERSION=/{print $2}' gradle.properties | tr -d '[:space:]')
-          CLERK_UI_VERSION=$(awk -F= '/^CLERK_UI_VERSION=/{print $2}' gradle.properties | tr -d '[:space:]')
+          set -euo pipefail
 
-          if [ -z "$CLERK_API_VERSION" ] || [ -z "$CLERK_TELEMETRY_VERSION" ] || [ -z "$CLERK_UI_VERSION" ]; then
-            echo "Failed to read Clerk release versions from gradle.properties"
+          CLERK_API_VERSION="$(awk -F= '/^CLERK_API_VERSION=/{print $2}' gradle.properties | tr -d '[:space:]')"
+          CLERK_UI_VERSION="$(awk -F= '/^CLERK_UI_VERSION=/{print $2}' gradle.properties | tr -d '[:space:]')"
+          CLERK_TELEMETRY_VERSION="$(awk -F= '/^CLERK_TELEMETRY_VERSION=/{print $2}' gradle.properties | tr -d '[:space:]')"
+
+          if [ "$CLERK_API_VERSION" != "$EXPECTED_API_VERSION" ] || [ "$CLERK_UI_VERSION" != "$EXPECTED_UI_VERSION" ] || [ "$CLERK_TELEMETRY_VERSION" != "$EXPECTED_TELEMETRY_VERSION" ]; then
+            echo "::error::gradle.properties versions ($CLERK_API_VERSION / $CLERK_UI_VERSION / $CLERK_TELEMETRY_VERSION) do not match prepared versions ($EXPECTED_API_VERSION / $EXPECTED_UI_VERSION / $EXPECTED_TELEMETRY_VERSION)."
             exit 1
           fi
 
-          if [ "$PUBLISH_API" != "true" ] && [ "$PUBLISH_UI" != "true" ] && [ "$PUBLISH_TELEMETRY" != "true" ]; then
-            echo "No modules selected for publishing"
+          prerelease="false"
+          if [[ "$RELEASE_VERSION" == *-* ]]; then
+            prerelease="true"
+          fi
+
+          {
+            echo "version=$RELEASE_VERSION"
+            echo "tag_name=$TAG_NAME"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Push release commit to main
+        if: needs.prepare-release.outputs.version_already_set != 'true'
+        run: |
+          set -euo pipefail
+
+          git fetch origin main
+
+          if ! git merge-base --is-ancestor origin/main HEAD; then
+            echo "::error::origin/main advanced after the release commit was prepared."
+            echo "Rerun Manual Publish from latest main so CI runs against the final release commit."
             exit 1
           fi
 
-          # SDK releases use the API version. Telemetry-only releases use the telemetry version so
-          # they can be published independently without colliding with SDK release tags.
-          if [ "$PUBLISH_API" != "true" ] && [ "$PUBLISH_UI" != "true" ] && [ "$PUBLISH_TELEMETRY" = "true" ]; then
-            TAG_NAME="telemetry-v$CLERK_TELEMETRY_VERSION"
-            RELEASE_VERSION="$CLERK_TELEMETRY_VERSION"
-          else
-            TAG_NAME="v$CLERK_API_VERSION"
-            RELEASE_VERSION="$CLERK_API_VERSION"
-          fi
-
-          echo "version=$RELEASE_VERSION" >> $GITHUB_OUTPUT
-          echo "clerk_api_version=$CLERK_API_VERSION" >> $GITHUB_OUTPUT
-          echo "clerk_telemetry_version=$CLERK_TELEMETRY_VERSION" >> $GITHUB_OUTPUT
-          echo "clerk_ui_version=$CLERK_UI_VERSION" >> $GITHUB_OUTPUT
-          echo "tag_name=$TAG_NAME" >> $GITHUB_OUTPUT
-
-          echo "Found versions:"
-          echo "  clerk-android-api: $CLERK_API_VERSION"
-          echo "  clerk-android-telemetry: $CLERK_TELEMETRY_VERSION"
-          echo "  clerk-android-ui: $CLERK_UI_VERSION"
-          echo "Selected modules:"
-          echo "  clerk-android-api: $PUBLISH_API"
-          echo "  clerk-android-telemetry: $PUBLISH_TELEMETRY"
-          echo "  clerk-android-ui: $PUBLISH_UI"
-          echo "Tag name: $TAG_NAME"
+          git push origin HEAD:main
 
       - name: Create and push tag
+        env:
+          TAG_NAME: ${{ steps.verify_versions.outputs.tag_name }}
         run: |
+          set -euo pipefail
+
+          existing_tag_sha="$(git ls-remote --tags origin "refs/tags/$TAG_NAME^{}" | awk '{print $1}')"
+          if [ -z "$existing_tag_sha" ]; then
+            existing_tag_sha="$(git ls-remote --tags origin "refs/tags/$TAG_NAME" | awk '{print $1}')"
+          fi
+          head_sha="$(git rev-parse HEAD)"
+
+          if [ -n "$existing_tag_sha" ]; then
+            if [ "$existing_tag_sha" = "$head_sha" ]; then
+              echo "Tag '$TAG_NAME' already exists on origin at $head_sha; skipping tag creation and push."
+              exit 0
+            fi
+            echo "::error::Tag '$TAG_NAME' already exists on origin at $existing_tag_sha (expected $head_sha)."
+            exit 1
+          fi
+
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag ${{ steps.get_version.outputs.tag_name }}
-          git push origin ${{ steps.get_version.outputs.tag_name }}
+          if ! git rev-parse --verify "refs/tags/$TAG_NAME" >/dev/null 2>&1; then
+            git tag "$TAG_NAME"
+          fi
+          git push origin "refs/tags/$TAG_NAME"
 
       - name: Get previous tag
         id: get_previous_tag
@@ -156,21 +465,48 @@ jobs:
           echo "previous_tag=$PREVIOUS_TAG" >> $GITHUB_OUTPUT
           echo "Previous tag: $PREVIOUS_TAG"
 
+      # Keep GITHUB_TOKEN here (not ANDROID_RELEASE_PUSH_TOKEN) so publishing the GitHub Release
+      # does not recursively trigger this workflow's `on: release: [published]` event.
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ steps.get_version.outputs.tag_name }}
-          name: Release ${{ steps.get_version.outputs.tag_name }}
+          tag_name: ${{ steps.verify_versions.outputs.tag_name }}
+          name: Release ${{ steps.verify_versions.outputs.tag_name }}
           generate_release_notes: true
-          prerelease: false
+          prerelease: ${{ steps.verify_versions.outputs.prerelease }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  cleanup-release-branch:
+    runs-on: ubuntu-latest
+    needs: [prepare-release, verify, verify-e2e, integration-test, paparazzi-verify, create-release]
+    if: always() && needs.prepare-release.outputs.version_already_set != 'true' && needs.prepare-release.outputs.release_branch != ''
+    permissions:
+      contents: read
+    steps:
+      - name: Delete temporary release branch
+        env:
+          GH_TOKEN: ${{ secrets.ANDROID_RELEASE_PUSH_TOKEN }}
+          RELEASE_BRANCH: ${{ needs.prepare-release.outputs.release_branch }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::ANDROID_RELEASE_PUSH_TOKEN is not set; skipping temporary branch cleanup for $RELEASE_BRANCH."
+            exit 0
+          fi
+
+          if gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$RELEASE_BRANCH"; then
+            echo "Deleted temporary release branch '$RELEASE_BRANCH'."
+          else
+            echo "::warning::Could not delete temporary release branch '$RELEASE_BRANCH' (it may already have been deleted)."
+          fi
+
   publish:
     runs-on: ubuntu-latest
-    needs: [verify, verify-e2e, integration-test, paparazzi-verify, create-release]
-    # always() lets this run when create-release is skipped (release events); every gate must pass.
-    if: always() && needs.verify.result == 'success' && needs.verify-e2e.result == 'success' && needs.integration-test.result == 'success' && needs.paparazzi-verify.result == 'success' && (github.event_name == 'release' || needs.create-release.result == 'success')
+    needs: [prepare-release, verify, verify-e2e, integration-test, paparazzi-verify, create-release]
+    # always() lets this run when prepare-release and create-release are skipped (release events); every gate must pass.
+    if: always() && !cancelled() && needs.verify.result == 'success' && needs.verify-e2e.result == 'success' && needs.integration-test.result == 'success' && needs.paparazzi-verify.result == 'success' && (github.event_name == 'release' || (needs.prepare-release.result == 'success' && needs.create-release.result == 'success'))
     outputs:
       tag_name: ${{ steps.release_metadata.outputs.tag_name }}
       release_url: ${{ steps.release_metadata.outputs.release_url }}
@@ -178,6 +514,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.create-release.outputs.release_sha || github.sha }}
 
       - name: Set up JDK 21
         uses: actions/setup-java@v6
@@ -654,7 +992,7 @@ jobs:
 
   notify-blocked-release:
     runs-on: ubuntu-latest
-    needs: [verify, verify-e2e, integration-test, paparazzi-verify, create-release]
+    needs: [prepare-release, verify, verify-e2e, integration-test, paparazzi-verify, create-release]
     if: always() && (contains(needs.*.result, 'failure') || (contains(needs.*.result, 'cancelled') && !cancelled()))
     timeout-minutes: 5
     permissions:
@@ -676,9 +1014,12 @@ jobs:
         env:
           SLACK_MOBILE_TEAM_ALERTS_WEBHOOK_URL: ${{ secrets.SLACK_MOBILE_TEAM_ALERTS_WEBHOOK_URL }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
+          PREPARED_TAG_NAME: ${{ needs.prepare-release.outputs.tag_name }}
           PUBLISH_API: ${{ github.event.inputs.publish_api }}
           PUBLISH_UI: ${{ github.event.inputs.publish_ui }}
           PUBLISH_TELEMETRY: ${{ github.event.inputs.publish_telemetry }}
+          INPUT_API_VERSION: ${{ github.event.inputs.api_version }}
+          INPUT_TELEMETRY_VERSION: ${{ github.event.inputs.telemetry_version }}
           NEEDS: ${{ toJSON(needs) }}
         run: |
           set -euo pipefail
@@ -690,17 +1031,25 @@ jobs:
 
           tag="$RELEASE_TAG"
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            if [ "$PUBLISH_API" != "true" ] && [ "$PUBLISH_UI" != "true" ] && [ "$PUBLISH_TELEMETRY" = "true" ]; then
-              version="$(awk -F= '/^CLERK_TELEMETRY_VERSION=/{print $2}' gradle.properties 2>/dev/null | tr -d '[:space:]' || true)"
+            if [ -n "${PREPARED_TAG_NAME:-}" ]; then
+              tag="$PREPARED_TAG_NAME"
+            elif [ "$PUBLISH_API" != "true" ] && [ "$PUBLISH_UI" != "true" ] && [ "$PUBLISH_TELEMETRY" = "true" ]; then
+              version="$(printf '%s' "${INPUT_TELEMETRY_VERSION:-}" | tr -d '[:space:]')"
+              if [ -z "$version" ]; then
+                version="$(awk -F= '/^CLERK_TELEMETRY_VERSION=/{print $2}' gradle.properties 2>/dev/null | tr -d '[:space:]' || true)"
+              fi
               tag="${version:+telemetry-v$version}"
             else
-              version="$(awk -F= '/^CLERK_API_VERSION=/{print $2}' gradle.properties 2>/dev/null | tr -d '[:space:]' || true)"
+              version="$(printf '%s' "${INPUT_API_VERSION:-}" | tr -d '[:space:]')"
+              if [ -z "$version" ]; then
+                version="$(awk -F= '/^CLERK_API_VERSION=/{print $2}' gradle.properties 2>/dev/null | tr -d '[:space:]' || true)"
+              fi
               tag="${version:+v$version}"
             fi
           fi
 
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          if ! blocked="$(RELEASE="$tag" node .github/scripts/nightly-failure-message.mjs --release 'verify=unit tests and lint' 'verify-e2e=end-to-end tests' 'integration-test=integration tests' 'paparazzi-verify=Paparazzi screenshot tests' 'create-release=creating the GitHub release')"; then
+          if ! blocked="$(RELEASE="$tag" node .github/scripts/nightly-failure-message.mjs --release 'prepare-release=preparing the release' 'verify=unit tests and lint' 'verify-e2e=end-to-end tests' 'integration-test=integration tests' 'paparazzi-verify=Paparazzi screenshot tests' 'create-release=creating the GitHub release')"; then
             echo "::warning::Could not name the release or the gates that stopped it; the message names neither"
             blocked="release blocked"
           fi
