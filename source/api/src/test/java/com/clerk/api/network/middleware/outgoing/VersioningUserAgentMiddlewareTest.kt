@@ -6,6 +6,7 @@ import com.clerk.api.appversion.AppBuild
 import com.clerk.api.appversion.AppVersionSupport
 import com.clerk.api.configuration.ConfigurationManager
 import com.clerk.api.network.model.client.Client
+import com.clerk.api.network.useragent.ClerkUserAgent
 import com.clerk.api.storage.StorageHelper
 import com.clerk.api.storage.StorageKey
 import io.mockk.every
@@ -23,6 +24,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -94,6 +96,25 @@ class VersioningUserAgentMiddlewareTest {
 
     assertNull(capturedRequest.header("X-Package-Name"))
     assertNull(capturedRequest.header("X-App-Version"))
+  }
+
+  @Test
+  fun `intercept sends the Clerk user agent instead of OkHttp's`() {
+    val capturedRequest = captureRequest(request = Request.Builder().url(TEST_URL).get().build())
+
+    assertEquals(ClerkUserAgent.value, capturedRequest.header("User-Agent"))
+    assertTrue(capturedRequest.header("User-Agent")!!.contains("Android"))
+  }
+
+  @Test
+  fun `intercept lets a custom header replace the user agent`() {
+    val capturedRequest =
+      captureRequest(
+        request = Request.Builder().url(TEST_URL).get().build(),
+        customHeaders = mapOf("User-Agent" to "Custom/1.0"),
+      )
+
+    assertEquals(listOf("Custom/1.0"), capturedRequest.headers("User-Agent"))
   }
 
   @Test
