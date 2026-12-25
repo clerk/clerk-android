@@ -898,6 +898,7 @@ public class Auth internal constructor() {
       } else {
         val signedOutUserId =
           Clerk.clientOrNull?.sessions?.firstOrNull { it.id == sessionId }?.user?.id
+        SessionTokenFetcher.shared.fenceSignedOutSessions(listOf(sessionId))
         val result =
           try {
             ClerkApi.session.removeSession(sessionId)
