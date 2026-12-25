@@ -27,13 +27,25 @@ import io.mockk.verify
 import java.io.IOException
 import java.util.Base64
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -131,6 +143,70 @@ class ConfigurationManagerDeviceBindingTest {
       verify(exactly = 1) { DeviceKeyFactory.create(any()) }
     }
 
+  @OptIn(FrameworkIntegrationApi::class)
+  @Test
+  fun `only a host that opted in gets proofs from deviceBindingProof`() = runBlocking {
+    for ((options, getsProof) in
+      listOf(
+        ClerkConfigurationOptions(proxyUrl = PROXY_URL) to false,
+        ClerkConfigurationOptions(proxyUrl = PROXY_URL)
+          .withCustomHeaders(mapOf("x-clerk-host-sdk" to "expo")) to false,
+        ClerkConfigurationOptions(proxyUrl = PROXY_URL)
+          .withCustomHeaders(mapOf("x-clerk-host-sdk" to "expo"))
+          .withHostSignsRequests() to true,
+      )) {
+      val manager = ConfigurationManager()
+      manager.configure(context, "pk_test_device_binding", options)
+      Clerk.environment =
+        appVersionTestEnvironment().copy(nativeDeviceBinding = NativeDeviceBinding.ENFORCE)
+
+      val proof = manager.deviceBindingProof("GET", "$PROXY_URL/v1/client", null)
+
+      assertEquals(getsProof, proof != null, "options $options")
+      manager.reset()
+      Clerk.reset()
+    }
+  }
+
+  @OptIn(FrameworkIntegrationApi::class)
+  @Test
+  fun `a reset before a host's proof starts fails its request with an IOException`() =
+    runBlocking<Unit> {
+      val executor = Executors.newSingleThreadExecutor()
+      val scope = CoroutineScope(SupervisorJob() + executor.asCoroutineDispatcher())
+      val manager = ConfigurationManager(scope)
+      val releaseScope = CountDownLatch(1)
+      try {
+        manager.configure(
+          context,
+          "pk_test_device_binding",
+          ClerkConfigurationOptions(proxyUrl = PROXY_URL)
+            .withCustomHeaders(mapOf("x-clerk-host-sdk" to "expo"))
+            .withHostSignsRequests(),
+        )
+        Clerk.environment =
+          appVersionTestEnvironment().copy(nativeDeviceBinding = NativeDeviceBinding.ENFORCE)
+        executor.execute { releaseScope.await() }
+        val scopeJob = scope.coroutineContext.job
+        val childrenBefore = scopeJob.children.count()
+
+        val proof =
+          async(Dispatchers.IO) {
+            runCatching { manager.deviceBindingProof("GET", "$PROXY_URL/v1/client", null) }
+          }
+        withTimeout(5.seconds) {
+          while (scopeJob.children.count() == childrenBefore) delay(10.milliseconds)
+        }
+        manager.reset()
+        releaseScope.countDown()
+
+        assertIs<IOException>(withTimeout(5.seconds) { proof.await() }.exceptionOrNull())
+      } finally {
+        releaseScope.countDown()
+        executor.shutdownNow()
+      }
+    }
+
   @Test
   fun `deleteDeviceKey deletes the stored device key`() = runBlocking {
     configure(sharedSessionSync = null)
@@ -179,6 +255,7 @@ class ConfigurationManagerDeviceBindingTest {
   }
 
   private companion object {
+    const val PROXY_URL = "https://proxy.example.com"
     val BOUND_DEVICE_TOKEN = jwt("""{"id":"client_bound","cnf":{"jkt":"0ZcOCORZNYy"}}""")
     val UNBOUND_DEVICE_TOKEN = jwt("""{"id":"client_unbound"}""")
 
