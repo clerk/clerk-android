@@ -2,6 +2,7 @@ package com.clerk.api.sharedsession
 
 import android.content.Context
 import com.clerk.api.Clerk
+import com.clerk.api.configuration.isDeviceBound
 import com.clerk.api.log.ClerkLogger
 import com.clerk.api.network.model.client.Client
 import com.clerk.api.network.model.environment.Environment
@@ -170,6 +171,10 @@ internal constructor(
   private fun applyDeviceTokenSnapshot(
     incoming: SharedSessionSyncSnapshot.DeviceTokenSnapshot
   ): Boolean {
+    if (incoming.value?.let(::isDeviceBound) == true) {
+      ClerkLogger.d("Shared session sync: not adopting a sibling's device-bound token")
+      return false
+    }
     val localDeviceToken = localSnapshot?.deviceToken
     if (localDeviceToken != null && localDeviceToken.changedAtMillis > incoming.changedAtMillis) {
       return false
