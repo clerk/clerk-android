@@ -40,7 +40,8 @@ private const val NETWORK_ERROR_MESSAGE =
  * working, and calling the SDK before `Clerk.initialize` has configured it, which throws
  * [IllegalStateException] because it is a setup error rather than a runtime failure.
  *
- * Use [map], [mapError], [flatMap] and [fold] to transform results without unpacking them.
+ * Use [map], [mapError], [flatMap] and [fold] to transform results without unpacking them. Use
+ * [getOrThrow] to get the value directly and handle failures as a [ClerkException].
  *
  * # Usage Example
  *

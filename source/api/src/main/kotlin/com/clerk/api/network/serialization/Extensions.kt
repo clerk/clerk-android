@@ -14,6 +14,26 @@ public fun <T : Any, E : Any> ClerkResult<T, E>.successOrNull(): T? =
   }
 
 /**
+ * If [ClerkResult.Success], returns the underlying [T] value. Otherwise, throws a [ClerkException]
+ * that carries the failure.
+ *
+ * ```kotlin
+ * try {
+ *   val signIn = Clerk.auth.signInWithOtp { email = "user@example.com" }.getOrThrow()
+ * } catch (e: ClerkException) {
+ *   showError(e.message)
+ * }
+ * ```
+ *
+ * @throws ClerkException if this is a [ClerkResult.Failure].
+ */
+public fun <T : Any, E : Any> ClerkResult<T, E>.getOrThrow(): T =
+  when (this) {
+    is ClerkResult.Success -> value
+    is ClerkResult.Failure -> throw ClerkException(this)
+  }
+
+/**
  * If [ClerkResult.Success], returns the underlying [T] value. Otherwise, returns the result of the
  * [defaultValue] function.
  */

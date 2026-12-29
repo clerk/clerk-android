@@ -3637,6 +3637,14 @@ public final class com/clerk/api/network/model/verification/Verification$Status$
 	public final fun serializer ()Lkotlinx/serialization/KSerializer;
 }
 
+public final class com/clerk/api/network/serialization/ClerkException : java/lang/Exception {
+	public static final field $stable I
+	public final fun getCode ()Ljava/lang/Integer;
+	public final fun getError ()Lcom/clerk/api/network/model/error/ClerkErrorResponse;
+	public final fun getErrorType ()Lcom/clerk/api/network/serialization/ClerkResult$Failure$ErrorType;
+	public final fun getFailure ()Lcom/clerk/api/network/serialization/ClerkResult$Failure;
+}
+
 public abstract interface class com/clerk/api/network/serialization/ClerkResult {
 	public static final field Companion Lcom/clerk/api/network/serialization/ClerkResult$Companion;
 }
@@ -3688,6 +3696,7 @@ public final class com/clerk/api/network/serialization/ExtensionsKt {
 	public static final fun exceptionOrNull (Lcom/clerk/api/network/serialization/ClerkResult$Failure;)Ljava/lang/Throwable;
 	public static final fun flatMap (Lcom/clerk/api/network/serialization/ClerkResult;Lkotlin/jvm/functions/Function1;)Lcom/clerk/api/network/serialization/ClerkResult;
 	public static final fun fold (Lcom/clerk/api/network/serialization/ClerkResult;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public static final fun getOrThrow (Lcom/clerk/api/network/serialization/ClerkResult;)Ljava/lang/Object;
 	public static final fun map (Lcom/clerk/api/network/serialization/ClerkResult;Lkotlin/jvm/functions/Function1;)Lcom/clerk/api/network/serialization/ClerkResult;
 	public static final fun mapError (Lcom/clerk/api/network/serialization/ClerkResult;Lkotlin/jvm/functions/Function1;)Lcom/clerk/api/network/serialization/ClerkResult;
 	public static final fun onFailure (Lcom/clerk/api/network/serialization/ClerkResult;Lkotlin/jvm/functions/Function1;)Lcom/clerk/api/network/serialization/ClerkResult;
