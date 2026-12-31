@@ -14,7 +14,7 @@ A signed-in user opens their profile from UserButton, sees their own account, an
 
 ## How to get to it (user POV)
 
-- Tap the avatar UserButton on the signed-in home screen. System back on the profile's first screen closes the profile and shows the home again (`handleUserProfileBack` in `UserProfileView.kt`). No committed spec presses it.
+- Tap the avatar UserButton on the signed-in home screen. System back on the profile's first screen closes the profile and shows the home again (`handleUserProfileBack` in `UserProfileView.kt`), and so does its close button, `clerk.dismissButton`, which shows while the profile is dismissible, as it is from UserButton (`UserProfileDismissButton.kt`). Tap it with `middleOf`. No committed spec presses either.
 - Tap `Sign out` on the home screen, or the `Sign out` row in the profile.
 - Open the profile, tap `Security`, tap `Change password`, enter the current password, tap `Next`, enter the new password twice, and tap `Save`.
 - Open the profile, tap `Security`, tap `Delete account`, type `DELETE`, and tap `Delete account` in the sheet.
