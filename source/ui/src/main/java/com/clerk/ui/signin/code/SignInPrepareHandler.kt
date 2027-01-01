@@ -173,7 +173,7 @@ internal class SignInPrepareHandler {
     } else {
       inProgressSignIn
         .sendEmailCode(emailAddressId = emailAddressId)
-        .onSuccess { ClerkLog.v("Successfully prepared for email code: $it") }
+        .onSuccess { ClerkLog.v("Successfully prepared for email code: ${it.id} (${it.status})") }
         .onFailure {
           onError(it.errorMessage)
           ClerkLog.e("Error preparing for email code: ${it.errorMessage}")
