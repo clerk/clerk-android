@@ -56,7 +56,7 @@ import com.clerk.ui.theme.ClerkMaterialTheme
  * @param isEnabled When `false`, the button will be visually disabled and will not respond to
  *   clicks.
  * @param isLoading When `true`, a circular progress indicator is shown instead of the button's
- *   content.
+ *   content and clicks are ignored.
  * @param paddingValues The padding to apply to the button's content.
  * @param configuration Configuration object that controls the button's visual appearance, including
  *   its `style`, `size`, and `emphasis`. Use [ClerkButtonDefaults.configuration] to create an
@@ -179,7 +179,7 @@ private fun ClerkButtonImpl(
           disabledContainerColor = tokens.backgroundColor,
           disabledContentColor = tokens.foreground,
         ),
-      onClick = onClick,
+      onClick = { if (!clerkButtonState.isLoading) onClick() },
     ) {
       ButtonContent(
         isLoading = clerkButtonState.isLoading,
