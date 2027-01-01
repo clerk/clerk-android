@@ -4,6 +4,7 @@ import com.clerk.api.Clerk
 import com.clerk.api.network.ClerkApi
 import com.clerk.api.network.api.ClientApi
 import com.clerk.api.network.api.SET_ACTIVE_INTENT_SELECT_ORG
+import com.clerk.api.network.api.SET_ACTIVE_INTENT_SELECT_SESSION
 import com.clerk.api.network.api.SessionApi
 import com.clerk.api.network.api.SignInApi
 import com.clerk.api.network.api.SignUpApi
@@ -508,7 +509,7 @@ class AuthTest {
     val clientApi = mockk<ClientApi>()
     mockkObject(ClerkApi)
     every { ClerkApi.client } returns clientApi
-    coEvery { clientApi.setActive(secondSession.id, "", SET_ACTIVE_INTENT_SELECT_ORG) } returns
+    coEvery { clientApi.setActive(secondSession.id, "", SET_ACTIVE_INTENT_SELECT_SESSION) } returns
       ClerkResult.success(secondSession)
     coEvery { clientApi.get(any()) } returns
       ClerkResult.apiFailure(ClerkErrorResponse(errors = emptyList()))
@@ -526,7 +527,7 @@ class AuthTest {
     assertEquals(secondSession.id, Clerk.client.lastActiveSessionId)
     assertEquals(secondSession, Clerk.sessionFlow.value)
     coVerify(exactly = 1) {
-      clientApi.setActive(secondSession.id, "", SET_ACTIVE_INTENT_SELECT_ORG)
+      clientApi.setActive(secondSession.id, "", SET_ACTIVE_INTENT_SELECT_SESSION)
     }
   }
 
@@ -594,7 +595,7 @@ class AuthTest {
       val clientApi = mockk<ClientApi>()
       mockkObject(ClerkApi)
       every { ClerkApi.client } returns clientApi
-      coEvery { clientApi.setActive(otherSession.id, "", SET_ACTIVE_INTENT_SELECT_ORG) } returns
+      coEvery { clientApi.setActive(otherSession.id, "", SET_ACTIVE_INTENT_SELECT_SESSION) } returns
         ClerkResult.success(otherSession)
       coEvery { clientApi.get(any()) } returns
         ClerkResult.apiFailure(ClerkErrorResponse(errors = emptyList()))
@@ -613,7 +614,7 @@ class AuthTest {
       assertEquals(otherSession.id, Clerk.client.lastActiveSessionId)
       assertEquals(otherSession, Clerk.sessionFlow.value)
       coVerify(exactly = 1) {
-        clientApi.setActive(otherSession.id, "", SET_ACTIVE_INTENT_SELECT_ORG)
+        clientApi.setActive(otherSession.id, "", SET_ACTIVE_INTENT_SELECT_SESSION)
       }
     }
 
@@ -627,7 +628,9 @@ class AuthTest {
       val clientApi = mockk<ClientApi>()
       mockkObject(ClerkApi)
       every { ClerkApi.client } returns clientApi
-      coEvery { clientApi.setActive(secondSession.id, "", SET_ACTIVE_INTENT_SELECT_ORG) } coAnswers
+      coEvery {
+        clientApi.setActive(secondSession.id, "", SET_ACTIVE_INTENT_SELECT_SESSION)
+      } coAnswers
         {
           Clerk.updateClient(Client(id = "client_123"))
           ClerkResult.success(dehydratedSecondSession)

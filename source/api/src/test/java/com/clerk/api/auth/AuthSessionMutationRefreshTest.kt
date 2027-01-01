@@ -4,6 +4,7 @@ import com.clerk.api.Clerk
 import com.clerk.api.network.ClerkApi
 import com.clerk.api.network.api.ClientApi
 import com.clerk.api.network.api.SET_ACTIVE_INTENT_SELECT_ORG
+import com.clerk.api.network.api.SET_ACTIVE_INTENT_SELECT_SESSION
 import com.clerk.api.network.api.SessionApi
 import com.clerk.api.network.middleware.ManualClientSyncRequest
 import com.clerk.api.network.model.client.Client
@@ -114,8 +115,9 @@ class AuthSessionMutationRefreshTest {
       val clientApi = mockk<ClientApi>()
       mockkObject(ClerkApi)
       every { ClerkApi.client } returns clientApi
-      coEvery { clientApi.setActive(secondSession.id, "", SET_ACTIVE_INTENT_SELECT_ORG) } returns
-        ClerkResult.success(secondSession)
+      coEvery {
+        clientApi.setActive(secondSession.id, "", SET_ACTIVE_INTENT_SELECT_SESSION)
+      } returns ClerkResult.success(secondSession)
       // Read replica returns a fully-hydrated client but with the previous
       // lastActiveSessionId — read-after-write lag.
       coEvery { clientApi.get(any()) } coAnswers
