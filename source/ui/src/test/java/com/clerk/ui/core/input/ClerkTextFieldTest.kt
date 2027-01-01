@@ -3,7 +3,11 @@ package com.clerk.ui.core.input
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
@@ -65,6 +69,21 @@ class ClerkTextFieldTest {
     }
 
     composeTestRule.onAllNodes(hasClickAction(), useUnmergedTree = true).assertCountEquals(1)
+  }
+
+  @Test
+  fun passwordVisibilityToggleIsAButton() {
+    composeTestRule.setContent {
+      ClerkTextField(
+        value = "password",
+        onValueChange = {},
+        visualTransformation = PasswordVisualTransformation(),
+      )
+    }
+
+    composeTestRule
+      .onNodeWithContentDescription("Show password")
+      .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
   }
 
   @Test

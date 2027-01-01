@@ -40,8 +40,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -58,6 +60,7 @@ import com.clerk.ui.core.dimens.dp24
 import com.clerk.ui.core.dimens.dp4
 import com.clerk.ui.core.dimens.dp56
 import com.clerk.ui.core.dimens.dp8
+import com.clerk.ui.core.menu.menuStateDescription
 import com.clerk.ui.theme.ClerkMaterialTheme
 import com.clerk.ui.theme.LocalComputedColors
 import com.clerk.ui.theme.colors.ComputedColors
@@ -382,12 +385,14 @@ private fun CountrySelector(
   onSelect: (CountryInfo) -> Unit,
 ) {
   var isExpanded by remember { mutableStateOf(false) }
+  val menuState = menuStateDescription(isExpanded)
 
   Box(
     modifier =
-      Modifier.padding(top = dp8).heightIn(min = dp56).clickable(enabled = enabled) {
-        isExpanded = !isExpanded
-      }
+      Modifier.padding(top = dp8)
+        .heightIn(min = dp56)
+        .clickable(enabled = enabled, role = Role.DropdownList) { isExpanded = !isExpanded }
+        .semantics { stateDescription = menuState }
   ) {
     TextWithIcon(modifier = modifier, selectedCountry = selectedCountry, isExpanded = isExpanded)
     Text(
