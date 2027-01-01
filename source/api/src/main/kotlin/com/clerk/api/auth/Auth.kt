@@ -48,7 +48,6 @@ import com.clerk.api.sso.GoogleSignInService
 import com.clerk.api.sso.OAuthProvider
 import com.clerk.api.sso.OAuthResult
 import com.clerk.api.sso.RedirectConfiguration
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -898,13 +897,7 @@ public class Auth internal constructor() {
       } else {
         val signedOutUserId =
           Clerk.clientOrNull?.sessions?.firstOrNull { it.id == sessionId }?.user?.id
-        val result =
-          try {
-            ClerkApi.session.removeSession(sessionId)
-          } catch (e: CancellationException) {
-            signOutSessionLocally(sessionId, signedOutUserId)
-            throw e
-          }
+        val result = withContext(NonCancellable) { ClerkApi.session.removeSession(sessionId) }
         when (result) {
           is ClerkResult.Success -> {
             signOutSessionLocally(sessionId, signedOutUserId)
