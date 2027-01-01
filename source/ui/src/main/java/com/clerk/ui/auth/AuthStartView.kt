@@ -16,7 +16,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -104,7 +103,6 @@ internal fun AuthStartViewImpl(
   val authState = LocalAuthState.current
   val state by authStartViewModel.state.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
-  val generic = stringResource(R.string.something_went_wrong_please_try_again)
   var phoneActive by
     rememberSaveable(authState.identifierConfigVersion) {
       mutableStateOf(
@@ -218,34 +216,13 @@ internal fun AuthStartViewImpl(
     Clerk.applicationName?.let { stringResource(R.string.app_uses_biometrics_to_sign_you_in, it) }
       ?: stringResource(R.string.use_biometrics_to_sign_in)
 
-  val currentOnAuthComplete by rememberUpdatedState(onAuthComplete)
-  LaunchedEffect(state) {
-    when (val s = state) {
-      is AuthStartViewModel.AuthState.Success.SignInSuccess -> {
-        authState.setToStepForStatus(s.signIn, onAuthComplete = currentOnAuthComplete)
-        authStartViewModel.resetState()
-      }
-      is AuthStartViewModel.AuthState.Success.SignUpSuccess -> {
-        authState.setToStepForStatus(s.signUp, onAuthComplete = currentOnAuthComplete)
-        authStartViewModel.resetState()
-      }
-      is AuthStartViewModel.AuthState.OAuthState.SignInSuccess -> {
-        authState.setToStepForStatus(s.signIn, onAuthComplete = currentOnAuthComplete)
-      }
-      is AuthStartViewModel.AuthState.OAuthState.SignUpSuccess -> {
-        authState.setToStepForStatus(s.signUp, onAuthComplete = currentOnAuthComplete)
-      }
-      is AuthStartViewModel.AuthState.Error -> {
-        snackbarHostState.showSnackbar(s.message ?: generic)
-        authStartViewModel.resetState()
-      }
-      is AuthStartViewModel.AuthState.OAuthState.Error -> {
-        snackbarHostState.showSnackbar(s.message ?: generic)
-        authStartViewModel.resetState()
-      }
-      else -> Unit
-    }
-  }
+  AuthStartStateEffects(
+    authState = authState,
+    state = state,
+    snackbarHostState = snackbarHostState,
+    onAuthComplete = onAuthComplete,
+    onReset = authStartViewModel::resetState,
+  )
 
   ClerkThemeOverrideProvider(clerkTheme = clerkTheme) {
     ClerkThemedAuthScaffold(
