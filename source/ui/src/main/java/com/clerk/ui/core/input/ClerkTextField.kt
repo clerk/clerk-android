@@ -2,7 +2,6 @@ package com.clerk.ui.core.input
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -234,14 +234,23 @@ private fun TextFieldIcon(
   tint: androidx.compose.ui.graphics.Color = ClerkMaterialTheme.colors.mutedForeground,
   contentDescription: String? = null,
 ) {
-  Icon(
-    modifier =
-      Modifier.size(dp24)
-        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-    painter = painterResource(resId),
-    contentDescription = contentDescription,
-    tint = tint,
-  )
+  if (onClick == null) {
+    Icon(
+      modifier = Modifier.size(dp24),
+      painter = painterResource(resId),
+      contentDescription = contentDescription,
+      tint = tint,
+    )
+  } else {
+    IconButton(onClick = onClick) {
+      Icon(
+        modifier = Modifier.size(dp24),
+        painter = painterResource(resId),
+        contentDescription = contentDescription,
+        tint = tint,
+      )
+    }
+  }
 }
 
 @PreviewLightDark
