@@ -16,6 +16,8 @@ import com.clerk.api.configuration.connectivity.NetworkConnectivityMonitor
 import com.clerk.api.configuration.lifecycle.AppLifecycleListener
 import com.clerk.api.devicekey.DeviceKeyFactory
 import com.clerk.api.devicekey.DeviceKeyHolder
+import com.clerk.api.dpop.DpopSigner
+import com.clerk.api.dpop.HostSigning
 import com.clerk.api.dpop.ServerClock
 import com.clerk.api.locale.LocaleProvider
 import com.clerk.api.log.ClerkLogger
@@ -36,6 +38,7 @@ import com.clerk.api.session.fetchToken
 import com.clerk.api.sharedsession.SharedSessionSyncCoordinator
 import com.clerk.api.storage.StorageHelper
 import com.clerk.api.storage.StorageKey
+import java.io.IOException
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Clock
@@ -123,6 +126,10 @@ internal class ConfigurationManager(
   private val sharedDeviceTokenFenceGeneration = AtomicInteger()
 
   @Volatile private var deviceKeyHolder: DeviceKeyHolder? = null
+
+  @Volatile
+  internal var hostSigning: HostSigning? = null
+    private set
 
   private enum class RefreshMode {
     INITIALIZATION,
@@ -250,12 +257,19 @@ internal class ConfigurationManager(
         holder = deviceKeyHolder,
         instanceBindsDevices = { Clerk.environment?.nativeDeviceBinding?.bindsDevices == true },
       )
+    val serverClock = ServerClock(Clock.System)
+    hostSigning =
+      if (options?.hostSignsRequests == true) {
+        HostSigning(DpopSigner(deviceBinding, serverClock, DEVICE_KEY_WAIT), serverClock)
+      } else {
+        null
+      }
     ClerkApi.configure(
       baseUrl = Clerk.baseUrl,
       context = context.applicationContext,
       customHeaders = options?.customHeaders.orEmpty(),
       deviceBinding = deviceBinding,
-      serverClock = ServerClock(Clock.System),
+      serverClock = serverClock,
     )
     hasConfigured = true
     configureConnectivityMonitor(context.applicationContext)
@@ -343,6 +357,17 @@ internal class ConfigurationManager(
 
   suspend fun deleteDeviceKey(): Boolean = scope.async { deleteDeviceKeyNow() }.await()
 
+  suspend fun deviceBindingProof(method: String, url: String, authorization: String?): String? {
+    val signing = hostSigning ?: return null
+    val proof = scope.async { signing.proof(method, url, authorization) }
+    return try {
+      proof.await()
+    } catch (e: CancellationException) {
+      currentCoroutineContext().ensureActive()
+      throw IOException("Clerk was reset while this request waited for a proof", e)
+    }
+  }
+
   private fun deleteDeviceKeyNow(): Boolean {
     val holder = deviceKeyHolder
     val context = context?.get()
@@ -372,6 +397,7 @@ internal class ConfigurationManager(
     activeSessionWatchJob = null
     context = null
     deviceKeyHolder = null
+    hostSigning = null
     storageInitialized = false
     hasConfigured = false
     storedOptions = null
