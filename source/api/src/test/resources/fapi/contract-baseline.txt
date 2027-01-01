@@ -139,6 +139,7 @@ network.model.environment.Environment|missing-in-sdk|fraud_settings
 network.model.environment.Environment|missing-in-sdk|maintenance_mode
 network.model.environment.Environment|missing-in-sdk|partitioned_cookies
 network.model.environment.Environment|missing-in-sdk|protect_config
+network.model.environment.Environment|missing-in-spec|native_device_binding
 network.model.environment.Environment|required-only-in-sdk|auth_config
 network.model.environment.Environment|required-only-in-sdk|display_config
 network.model.environment.Environment|required-only-in-sdk|user_settings

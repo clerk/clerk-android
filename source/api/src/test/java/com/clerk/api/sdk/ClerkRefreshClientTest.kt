@@ -1,6 +1,7 @@
 package com.clerk.api.sdk
 
 import com.clerk.api.Clerk
+import com.clerk.api.dpop.ServerClock
 import com.clerk.api.network.ClerkApi
 import com.clerk.api.network.api.ClientApi
 import com.clerk.api.network.middleware.incoming.ClientSyncingMiddleware
@@ -13,6 +14,7 @@ import com.clerk.api.storage.StorageKey
 import io.mockk.every
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
+import kotlin.time.Clock
 import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -42,7 +44,9 @@ class ClerkRefreshClientTest {
     Clerk.updateClient(Client(id = "client_baseline"))
     val httpClient =
       OkHttpClient.Builder()
-        .addInterceptor(ClientSyncingMiddleware(ClerkApi.json))
+        .addInterceptor(
+          ClientSyncingMiddleware(json = ClerkApi.json, serverClock = ServerClock(Clock.System))
+        )
         .addInterceptor { chain ->
           whileFetchIsInFlight()
           val response = ClerkApi.json.encodeToString(Client.serializer(), fetchedClient)
