@@ -22,10 +22,13 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.runs
 import io.mockk.unmockkAll
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -218,6 +221,39 @@ class AuthSignOutTest {
       assertEquals(listOf(activeSession, pendingSession), Clerk.client.sessions)
       coVerify(exactly = 1) { mockSessionApi.removeSession(pendingSession.id) }
       coVerify(exactly = 0) { mockSessionApi.deleteSessions(any()) }
+    }
+
+  @Test
+  fun `cancelling signOut with session ID before the response keeps the session until the server answers`() =
+    runTest {
+      val activeSession = testSession("sess_active")
+      val otherSession = testSession("sess_other")
+      Clerk.updateClient(
+        Client(
+          id = "client_123",
+          sessions = listOf(activeSession, otherSession),
+          lastActiveSessionId = activeSession.id,
+        )
+      )
+      val response = CompletableDeferred<ClerkResult<Session, ClerkErrorResponse>>()
+      coEvery { mockSessionApi.removeSession(otherSession.id) } coAnswers { response.await() }
+      val failure =
+        ClerkResult.httpFailure(code = 500, error = ClerkErrorResponse(errors = emptyList()))
+      coEvery { mockClientApi.get(any()) } returns failure
+      coEvery { mockClientApi.getSkippingClientId(any(), any()) } returns failure
+
+      val signOut = launch { Auth().signOut(sessionId = otherSession.id) }
+      runCurrent()
+      signOut.cancel()
+      runCurrent()
+
+      assertEquals(listOf(activeSession, otherSession), Clerk.client.sessions)
+
+      response.complete(ClerkResult.success(otherSession))
+      signOut.join()
+
+      assertEquals(listOf(activeSession), Clerk.client.sessions)
+      coVerify(exactly = 1) { mockSessionApi.removeSession(otherSession.id) }
     }
 
   private fun testSession(
