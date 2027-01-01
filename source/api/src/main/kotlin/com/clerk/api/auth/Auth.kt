@@ -22,6 +22,7 @@ import com.clerk.api.magiclink.NativeMagicLinkManager
 import com.clerk.api.magiclink.NativeMagicLinkService
 import com.clerk.api.network.ClerkApi
 import com.clerk.api.network.api.SET_ACTIVE_INTENT_SELECT_ORG
+import com.clerk.api.network.api.SET_ACTIVE_INTENT_SELECT_SESSION
 import com.clerk.api.network.middleware.ManualClientSyncRequest
 import com.clerk.api.network.model.client.Client
 import com.clerk.api.network.model.error.ClerkErrorResponse
@@ -1015,7 +1016,9 @@ public class Auth internal constructor() {
    * Sets the active session.
    *
    * @param sessionId The ID of the session to set as active.
-   * @param organizationId Optional organization ID to set as active for the session.
+   * @param organizationId Optional organization ID to set as active for the session. When null,
+   *   switching to another session keeps that session's current organization, and selecting the
+   *   session that is already active switches it to the personal account.
    * @return A [ClerkResult] containing the [Session] on success, or a [ClerkErrorResponse] on
    *   failure.
    *
@@ -1038,11 +1041,20 @@ public class Auth internal constructor() {
       return ClerkResult.success(currentSession)
     }
 
+    val keepsTargetOrganization = organizationId == null && currentSession?.id != sessionId
+    val activeOrganizationId =
+      if (keepsTargetOrganization) {
+        previousClient?.sessions?.firstOrNull { it.id == sessionId }?.lastActiveOrganizationId
+      } else {
+        organizationId
+      }
     val result =
       ClerkApi.client.setActive(
         sessionId = sessionId,
-        organizationId = organizationId.orEmpty(),
-        intent = SET_ACTIVE_INTENT_SELECT_ORG,
+        organizationId = activeOrganizationId.orEmpty(),
+        intent =
+          if (keepsTargetOrganization) SET_ACTIVE_INTENT_SELECT_SESSION
+          else SET_ACTIVE_INTENT_SELECT_ORG,
       )
     when (result) {
       is ClerkResult.Success -> {
@@ -1050,7 +1062,7 @@ public class Auth internal constructor() {
           sessionId,
           activeSession = result.value,
           sourceClient = previousClient,
-          activeOrganizationId = organizationId,
+          activeOrganizationId = activeOrganizationId,
         )
         refreshClientAfterSessionMutation(
           activeSessionFallbackId = sessionId,

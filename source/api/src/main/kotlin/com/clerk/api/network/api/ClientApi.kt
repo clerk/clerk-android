@@ -21,6 +21,8 @@ import retrofit2.http.Tag
 
 internal const val SET_ACTIVE_INTENT_SELECT_ORG = "select_org"
 
+internal const val SET_ACTIVE_INTENT_SELECT_SESSION = "select_session"
+
 internal interface ClientApi {
   @FormUrlEncoded
   @POST(ApiPaths.Client.HostedAuth.BASE)
