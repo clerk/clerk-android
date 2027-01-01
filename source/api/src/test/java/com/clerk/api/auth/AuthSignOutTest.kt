@@ -8,6 +8,7 @@ import com.clerk.api.network.api.SessionApi
 import com.clerk.api.network.middleware.ManualClientSyncRequest
 import com.clerk.api.network.model.client.Client
 import com.clerk.api.network.model.error.ClerkErrorResponse
+import com.clerk.api.network.model.token.TokenResource
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.restorecredentials.RestoreCredentials
 import com.clerk.api.session.Session
@@ -73,7 +74,7 @@ class AuthSignOutTest {
     Dispatchers.resetMain()
     unmockkAll()
     StorageHelper.reset(context)
-    Clerk.updateClient(Client())
+    Clerk.stateStore.reset()
     SessionTokenFetcher.shared.reset()
     SessionTokenFetcher.shared.clearSignedOutSessions()
   }
@@ -190,6 +191,47 @@ class AuthSignOutTest {
       assertEquals(firstSession, Clerk.session)
       coVerify(exactly = 1) { mockSessionApi.removeSession(firstSession.id) }
       coVerify(exactly = 0) { mockSessionApi.deleteSessions(any()) }
+    }
+
+  @Test
+  fun `signOut with session ID refuses that session's tokens as soon as a response drops it`() =
+    runTest {
+      val firstSession = testSession("sess_1")
+      val secondSession = testSession("sess_2")
+      Clerk.updateClient(
+        Client(
+          id = "client_123",
+          sessions = listOf(firstSession, secondSession),
+          lastActiveSessionId = firstSession.id,
+        )
+      )
+      var tokenResultWhileUnlisted: ClerkResult<TokenResource, ClerkErrorResponse>? = null
+      coEvery { mockSessionApi.removeSession(firstSession.id) } coAnswers
+        {
+          Clerk.stateStore.applyClientResponse(
+            Client(
+              id = "client_123",
+              sessions = listOf(secondSession),
+              lastActiveSessionId = secondSession.id,
+            ),
+            serverDateMillis = 1_783_965_600_000,
+          )
+          tokenResultWhileUnlisted = SessionTokenFetcher.shared.getTokenResult(firstSession)
+          ClerkResult.success(firstSession)
+        }
+      coEvery { mockClientApi.get(any()) } returns
+        ClerkResult.apiFailure(ClerkErrorResponse(errors = emptyList()))
+
+      val result = Auth().signOut(sessionId = firstSession.id)
+
+      assertTrue(result is ClerkResult.Success)
+      val refused = tokenResultWhileUnlisted as ClerkResult.Failure
+      assertEquals(
+        SessionTokenFetcher.TOKEN_REQUEST_SUPERSEDED_ERROR_CODE,
+        refused.error?.errors?.single()?.code,
+      )
+      coVerify(exactly = 0) { mockSessionApi.tokens(firstSession.id, any(), any(), any()) }
+      assertEquals(listOf(secondSession), Clerk.client.sessions)
     }
 
   @Test
